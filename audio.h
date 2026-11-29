@@ -17,8 +17,8 @@ static int engineCh=-1;                    /* engine loop                       
 static int rollCh=-1, rollSfx=-1, skidCh=-1, nitroCh=-1;     /* looping sample channels (player)   */
 static int crashCool, voiceCool, gearCool, lastGear, lastNitro, engSfx=-1;
 static float engRpm;                                          /* smoothed engine speed 0..1.3 */
-#define ENG_VOL_IDLE 30                                       /* engine volume 0..127 at idle (quiet)      */
-#define ENG_VOL_MAX  78                                      /* ... at full revs; raise if too quiet       */
+#define ENG_VOL_IDLE 58                                       /* engine volume 0..127 at idle (quiet)      */
+#define ENG_VOL_MAX  108                                      /* ... at full revs; raise if too quiet       */
 #define GT_MODEL 4                                           /* carDefs[4] = BULLET GT -> Plymouth V8, all other cars -> Charger V8 */
 
 static void sndInit(void)
@@ -175,7 +175,7 @@ static void sndDrive(const Car *p,int active)
         if(want>=0) rollCh=sfxPlay(want,0,64,100);
     }
     if(rollCh>=0 && (frameNo%3)==0){
-        soundSetVolume(rollCh,(int)clampf(spd*4.5f,0.0f,100.0f)*sfxVol/10);
+        soundSetVolume(rollCh,(int)clampf(spd*1.6f,0.0f,40.0f)*sfxVol/10);      /* quiet: the engine must be the loudest thing, the roll only a rumble underneath */
         soundSetFreq(rollCh,(int)((float)sndDefs[rollSfx].rate*(0.75f+0.5f*clampf(spd/MAXSPD,0.0f,1.4f))));
     }
 

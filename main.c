@@ -115,7 +115,8 @@ typedef struct {
     float w, vlat, wb, wf, mu, aL, aY;       /* yaw rate, sideways speed, wheelbase, front weight share, grip, smoothed accelerations */
     int   awd, hbOn;
     int   drv, gear, shiftT;       /* drive: 0 = rear, 1 = front, 2 = all wheels;  gear 1..5, frames of torque cut after a shift */
-    float spin, hbK, rpm;          /* wheelspin of the driven axle 0..1, handbrake slide (rises fast, fades slowly), engine revs 0..1 */
+    float spin, hbK, rpm;
+    float contactT; int dq;        /* derby: frames left to touch another car, and "disqualified for not touching anyone" */          /* wheelspin of the driven axle 0..1, handbrake slide (rises fast, fades slowly), engine revs 0..1 */
     float aiThr, aiStr, laneOff; int aiNit, hitCool;
     unsigned int gone; int whLost; float zd[4];    /* parts that fell off (DP_*), lost wheels (bit = axle*2+right), damage collected per side: front/rear/left/right */           /* last AI decision (the AI thinks at 30 Hz to save CPU) */
     float sp, spv, sr, srv, sy, syv;         /* suspension (drawing only): pitch, roll, heave + their speeds */
@@ -1131,6 +1132,7 @@ static void aiThink(Car *c,int k,float *thr,float *str,int *nit)
 }
 
 /* ============================== COLLISIONS ================================= */
+#define CONTACT_SEC 45                  /* derby: seconds you have to hit somebody before you are disqualified */
 static void carVsCar(Car *a,Car *b)
 {
     float dx=b->x-a->x, dz=b->z-a->z, d2=dx*dx+dz*dz;
@@ -1143,6 +1145,7 @@ static void carVsCar(Car *a,Car *b)
     rvn=(b->vx-a->vx)*nx+(b->vz-a->vz)*nz;
     if(rvn<0.0f){
         float ma=a->mass, mb=b->mass, rc=rvn, e=1.4f, J;
+        if(gmode==GM_DERBY && a->alive && b->alive) a->contactT=b->contactT=(float)(CONTACT_SEC*60);       /* contact! both timers start again */
         if(gmode==GM_RACE){ e=1.1f; if(rc<-25.0f) rc=-25.0f; }          /* race: softer bumps, nobody gets launched */
         J=-e*rc/(1.0f/ma+1.0f/mb);
         a->vx-=nx*J/ma; a->vz-=nz*J/ma; b->vx+=nx*J/mb; b->vz+=nz*J/mb;
@@ -1233,6 +1236,7 @@ static void setupDerby(void)
     for(k=0;k<ncars;k++){
         float a=(float)k*TWOPI_F/(float)ncars;
         initCar(&cars[k],k,sinf(a)*spawnR,-cosf(a)*spawnR,a+PI_F);
+        cars[k].contactT=(float)(CONTACT_SEC*60);
     }
     mapS=104.0f/(2.0f*arenaH); mapOx=8.0f+58.0f; mapOy=28.0f+56.0f;
 }
@@ -1403,10 +1407,25 @@ static void updatePlay(u32 held,u32 down)
         for(i=0;i<ncars;i++) hitFx(&cars[i],3.0f,0.0f,0.0f);
     }
 
+    if(gmode==GM_DERBY && state==ST_PLAY){                     /* CONTACT TIMER: touch somebody in time or you are disqualified */
+        for(i=0;i<ncars;i++){
+            Car *c=&cars[i];
+            if(!c->alive) continue;
+            c->contactT-=1.0f;
+            if(c->contactT<=0.0f){
+                int q;
+                c->contactT=0.0f; c->dq=1; c->hp=0.0f; c->alive=0;                      /* out - not counted as a kill for anybody */
+                sndWreck(c->x,c->z,c->isPlayer);
+                for(q=0;q<5;q++) spawnPart(PT_BLACK,c->x,0.8f,c->z,(rndf()-0.5f)*4.0f,2.0f+rndf()*2.0f,(rndf()-0.5f)*4.0f,1.2f);
+                emitSparks(c->x,c->z,6);
+            }
+        }
+    }
+
     if(state==ST_PLAY){
         Car *p=&cars[playerIdx];
         if(gmode==GM_DERBY){
-            if(!p->alive) endGame("YOU ARE WRECKED!","Better luck next time");
+            if(!p->alive) endGame(p->dq?"DISQUALIFIED!":"YOU ARE WRECKED!",p->dq?"You touched nobody in time":"Better luck next time");
             else if(countAlive()==1) endGame("YOU WIN!","Last car standing");
         } else {
             if(p->finished){
@@ -2432,6 +2451,7 @@ static void htextEx(int x,int y,const char *s,u16 c,int sc,int ital)
         g=&font8x8[(ch-32)*8];
         for(r=0;r<8;r++){
             int bits=g[r], sh=ital?((7-r)*sc)/3:0;
+            if(ital && sc>=2) bits|=bits>>1;                         /* big italic text is drawn bold */
             if(!bits) continue;
             for(b=0;b<8;b++) if(bits&(0x80>>b))
                 for(j=0;j<sc;j++) for(i=0;i<sc;i++) hpx(x+sh+b*sc+i,y+r*sc+j,c);
@@ -2564,6 +2584,110 @@ static void htri(int x,int y,int dir,u16 c)      /* small triangle, dir -1 = poi
         else      hrect(x+i,y-(4-i),1,2*(4-i)+1,c);
     }
 }
+/* ---------------- FlatOut style HUD pieces ---------------- */
+static unsigned hhash(int a,int b){ unsigned x=(unsigned)a*374761393u+(unsigned)b*668265263u; x=(x^(x>>13))*1274126177u; return x^(x>>16); }
+
+static void hDarken(int x,int y,int w,int h)                 /* translucent dark rectangle: halves every colour of what is behind */
+{
+    int i,j;
+    for(j=y;j<y+h;j++){
+        if((unsigned)j>=HUDH) continue;
+        for(i=x;i<x+w;i++) if((unsigned)i<HUDW){ u16 p=hudBuf[j*HUDW+i]; hudBuf[j*HUDW+i]=(u16)(((p&0x7BDE)>>1)|0x8000); }
+    }
+}
+static void hBand(int x,int y,int w,int h)                   /* dark band with a slanted right edge (like the labels of the original HUD) */
+{
+    int j,i;
+    for(j=0;j<h;j++){
+        int ww=w-(h-1-j)/3;
+        for(i=0;i<ww;i++){
+            int px=x+i, py=y+j;
+            if((unsigned)px<HUDW && (unsigned)py<HUDH){ u16 p=hudBuf[py*HUDW+px]; hudBuf[py*HUDW+px]=(u16)(((p&0x7BDE)>>1)|0x8000); }
+        }
+    }
+    hrect(x,y,w-(h-1)/3,1,C15(120,96,40));                    /* thin light edge on top */
+}
+
+static void hFlame(int x,int y,int w,int h,int val)          /* NITRO: a bar of fire */
+{
+    int f=val*w/100, i, j;
+    if(f<0) f=0; if(f>w) f=w;
+    hDarken(x,y,w,h); hframe(x-1,y-1,w+2,h+2,C15(60,36,8));
+    for(i=0;i<f;i++){
+        int fh=h-(int)(hhash(i,frameNo>>1)&3);                  /* every column flickers a little */
+        if(i==f-1 && f<w) fh=h/2+(int)(hhash(i,frameNo)&1);
+        for(j=0;j<fh;j++){
+            int k=j*255/(h>1?h-1:1);                            /* 0 = bottom (red) .. 255 = tip (yellow) */
+            int r=255, g=40+k*170/255, b=(k>190)?(k-190)*2:0;
+            hpx(x+i,y+h-1-j,C15(r,g,b));
+        }
+    }
+}
+
+static void hHazard(int x,int y,int w,int h,int val,int warn)     /* LIFE: black and yellow hazard tape */
+{
+    int f=val*w/100, i, j;
+    if(f<0) f=0; if(f>w) f=w;
+    hDarken(x,y,w,h); hframe(x-1,y-1,w+2,h+2,C15(60,36,8));
+    for(j=0;j<h;j++) for(i=0;i<f;i++){
+        int stripe=(((x+i)+(y+j))/4)&1;
+        u16 c=stripe?C15(24,20,16):(warn?C15(235,60,50):C15(246,196,28));
+        hpx(x+i,y+j,c);
+    }
+}
+
+static void hFrac(int x,int y,int a,int b,u16 c)             /* "8/8": big number, small total */
+{
+    char t[12]; int w;
+    siprintf(t,"%d",a); htextS(x,y,t,c,2); w=htextW(t,2);
+    siprintf(t,"/%d",b); htextS(x+w,y+7,t,COL_CREAM,1);
+}
+static void hTimeVal(int x,int y,int frames,u16 c)           /* 44"72 */
+{
+    char t[12]; int w, sec, hun;
+    if(frames<0) frames=0;
+    sec=frames/60; hun=(frames%60)*100/60;
+    siprintf(t,"%d",sec); htextS(x,y,t,c,2); w=htextW(t,2);
+    siprintf(t,"\"%02d",hun); htextS(x+w,y+1,t,c,1);
+}
+static void hInfoBand(int y,const char *label)               /* label band; the value is drawn by the caller at (140, y+10) */
+{
+    hBand(132,y,118,27);
+    htextS(137,y+2,label,COL_CREAM,1);
+}
+
+/* arrow marker for the minimap: a notched arrowhead pointing where the car drives */
+#define RI(v) ((int)floorf((v)+0.5f))
+static void hTriFill(int x0,int y0,int x1,int y1,int x2,int y2,u16 c)
+{
+    int minx=x0<x1?(x0<x2?x0:x2):(x1<x2?x1:x2), maxx=x0>x1?(x0>x2?x0:x2):(x1>x2?x1:x2);
+    int miny=y0<y1?(y0<y2?y0:y2):(y1<y2?y1:y2), maxy=y0>y1?(y0>y2?y0:y2):(y1>y2?y1:y2);
+    int area=(x1-x0)*(y2-y0)-(x2-x0)*(y1-y0), px, py;
+    if(area==0) return;
+    for(py=miny;py<=maxy;py++) for(px=minx;px<=maxx;px++){
+        int w0=(x1-px)*(y2-py)-(x2-px)*(y1-py);
+        int w1=(x2-px)*(y0-py)-(x0-px)*(y2-py);
+        int w2=(x0-px)*(y1-py)-(x1-px)*(y0-py);
+        if(area>0 ? (w0>=0&&w1>=0&&w2>=0) : (w0<=0&&w1<=0&&w2<=0)) hpx(px,py,c);
+    }
+}
+static void hArrowOne(float cx,float cy,float sn,float cs,float sz,u16 c)
+{
+    float fx=sn, fy=-cs, rx=cs, ry=sn;
+    int tx=RI(cx+fx*sz*1.15f), ty=RI(cy+fy*sz*1.15f);
+    int lx=RI(cx-fx*sz*0.85f-rx*sz*0.80f), ly=RI(cy-fy*sz*0.85f-ry*sz*0.80f);
+    int mx=RI(cx-fx*sz*0.85f+rx*sz*0.80f), my=RI(cy-fy*sz*0.85f+ry*sz*0.80f);
+    int nx=RI(cx-fx*sz*0.20f), ny=RI(cy-fy*sz*0.20f);
+    hTriFill(tx,ty,lx,ly,nx,ny,c); hTriFill(tx,ty,mx,my,nx,ny,c);
+}
+static void hArrow(float cx,float cy,float sn,float cs,float sz,u16 fill,u16 line)
+{
+    hArrowOne(cx,cy,sn,cs,sz+1.5f,line);
+    hArrowOne(cx,cy,sn,cs,sz,fill);
+}
+/* marker colours in the order of drvName[]: S.TAYLOR pink, F.MALCOV violet, J.BENTON yellow, S.MARTNZ grey, R.CARTER light blue, J.WALKER black, K.JACKSN red */
+static const unsigned char markCol[7][3]={{255,110,165},{90,70,225},{255,214,0},{150,150,156},{70,185,255},{24,24,28},{236,40,40}};
+
 static void hudSplash(void)
 {
     int x, y, i, cx = 128, cy = 68, r = 34;
@@ -2981,62 +3105,56 @@ static void hudGameA(void)
     siprintf(b,"%s  %s",TESTRUN?"TEST":(gmode==GM_DERBY?"DERBY":"RALLY"),mapName[mapId]);
     hHeader(b);
     hrect(204,5,46,14,C15(110,40,24)); hframe(204,5,46,14,COL_EDGE); htextS(210,8,"MENU",COL_WHITE,1);
-    hrect(8,28,116,112,C15(18,15,10)); hframe(7,27,118,114,COL_EDGE);
+    hrect(8,28,116,112,C15(104,104,110)); hframe(7,27,118,114,COL_EDGE);        /* mini map: plain grey panel */
     if(gmode==GM_RACE){
-        for(i=0;i<npts;i++){
-            int j=(i+1)%npts;
-            int x0=(int)(mapOx+roadX[i]*mapS), y0=(int)(mapOy+roadZ[i]*mapS);
-            int x1=(int)(mapOx+roadX[j]*mapS), y1=(int)(mapOy+roadZ[j]*mapS);
-            hline(x0,y0,x1,y1,C15(184,160,120)); hline(x0+1,y0,x1+1,y1,C15(184,160,120));
-            hline(x0,y0+1,x1,y1+1,C15(184,160,120));
-        }
-        hrect((int)(mapOx+roadX[0]*mapS)-2,(int)(mapOy+roadZ[0]*mapS)-2,5,5,COL_WHITE);
+        for(i=0;i<npts;i++) hdisc((int)(mapOx+roadX[i]*mapS),(int)(mapOy+roadZ[i]*mapS),2,C15(54,54,60));    /* the track, drawn as a ribbon */
+        for(i=0;i<npts;i++) hdisc((int)(mapOx+roadX[i]*mapS),(int)(mapOy+roadZ[i]*mapS),1,C15(222,222,228));
+        hrect((int)(mapOx+roadX[0]*mapS)-2,(int)(mapOy+roadZ[0]*mapS)-2,5,5,COL_WHITE);                        /* start / finish */
     } else {
         int ax0=(int)(mapOx-arenaH*mapS), ay0=(int)(mapOy-arenaH*mapS), aw=(int)(2.0f*arenaH*mapS);
-        hrect(ax0,ay0,aw,aw,C15(86,70,48));
-        hframe(ax0,ay0,aw,aw,COL_GRAY);
+        hrect(ax0,ay0,aw,aw,C15(70,70,76));
+        hframe(ax0,ay0,aw,aw,C15(222,222,228));
         for(i=0;i<nobs;i++){
             int rr=(int)(obs[i].r*mapS); if(rr<1) rr=1;
-            hdisc((int)(mapOx+obs[i].x*mapS),(int)(mapOy+obs[i].z*mapS),rr,C15(160,158,166));
+            hdisc((int)(mapOx+obs[i].x*mapS),(int)(mapOy+obs[i].z*mapS),rr,C15(170,170,178));
         }
     }
-    for(i=0;i<ncars;i++){
+    for(i=0;i<ncars;i++){                                              /* every driver has his own coloured arrow */
         Car *c=&cars[i];
+        const unsigned char *mc=markCol[i%7];
+        float mx, my;
         if(i==playerIdx) continue;
-        hdisc((int)(mapOx+c->x*mapS),(int)(mapOy+c->z*mapS),1,c->alive?C15(c->mr,c->mg,c->mb):C15(70,66,60));
+        mx=mapOx+c->x*mapS; my=mapOy+c->z*mapS;
+        if(c->alive) hArrow(mx,my,c->sn,c->cs,3.2f,C15(mc[0],mc[1],mc[2]),(i%7==5)?C15(235,235,235):C15(12,12,14));
+        else hdisc((int)mx,(int)my,1,C15(60,60,66));
     }
-    {
-        int mx=(int)(mapOx+p->x*mapS), my=(int)(mapOy+p->z*mapS);
-        hdisc(mx,my,3,COL_WHITE); hdisc(mx,my,2,C15(p->mr,p->mg,p->mb));
-    }
+    hArrow(mapOx+p->x*mapS,mapOy+p->z*mapS,p->sn,p->cs,4.2f,COL_WHITE,C15(12,12,14));     /* you: white */
 }
 
 static void hudGameB(void)
 {
     Car *p=&cars[playerIdx];
     char b[48];
-    int hp=(int)p->hp, nt=(int)p->nitro;
-    u16 hc=hp>50?COL_GREEN:(hp>25?COL_YEL:COL_RED);
-    htextS(134,28,"SPEED",COL_GRAY,1);
-    siprintf(b,"%d",(int)(fabsf(p->spd)*SPD_KMH));
-    htextS(134,38,b,COL_WHITE,3);
-    htextS(208,52,"KM/H",COL_GRAY,1);
-    siprintf(b,"GEAR %c",(p->spd<-0.5f)?'R':(char)('0'+p->gear)); htextS(208,40,b,COL_YEL,1);
-    htextS(134,64,"HEALTH",COL_GRAY,1);
-    hbar(134,74,114,10,hp,hc,C15(46,20,16));
-    htextS(134,88,"NITRO",COL_GRAY,1);
-    hbar(134,98,114,10,nt,COL_BLUE,C15(16,22,44));
+    int hp=(int)p->hp, nt=(int)p->nitro, kmh=(int)(fabsf(p->spd)*SPD_KMH);
+    siprintf(b,"%d",kmh); htextS(134,28,b,COL_ORANGE,3);                               /* speed */
+    htextS(212,46,"KMH",COL_CREAM,1);
+    siprintf(b,"%c",(p->spd<-0.5f)?'R':((kmh<1)?'N':(char)('0'+p->gear)));              /* the gear: a small digit beside the speedometer */
+    htextS(224,28,b,COL_YEL,2);
+    hFlame(134,58,112,10,nt);                                                          /* nitro = fire */
+    hHazard(134,72,112,10,hp,hp<25&&(frameNo&8));                                      /* life = hazard tape */
     if(TESTRUN){                                          /* TEST DRIVE: top speed and the car instead of lap and position */
         const CarDef *cd=&carDefs[carSel];
-        siprintf(b,"MAX %d",(int)maxKmh); htextS(134,112,b,COL_ORANGE,2);
-        if(strlen(cd->name)<=9) htextS(134,130,cd->name,COL_WHITE,2); else htextS(134,134,cd->name,COL_WHITE,1);
+        hInfoBand(88,"TOP SPEED"); siprintf(b,"%d",(int)maxKmh); htextS(140,98,b,COL_ORANGE,2);
+        hInfoBand(117,"CAR");
+        if(strlen(cd->name)<=9) htextS(140,127,cd->name,COL_WHITE,2); else htextS(140,131,cd->name,COL_WHITE,1);
     } else if(gmode==GM_RACE){
         int lap=p->lap; if(lap<1)lap=1; if(lap>lapsN)lap=lapsN;
-        siprintf(b,"LAP %d/%d",lap,lapsN); htextS(134,112,b,COL_ORANGE,2);
-        siprintf(b,"POS %d/%d",racePlace(playerIdx),ncars); htextS(134,130,b,COL_WHITE,2);
+        hInfoBand(88,"POSITION"); hFrac(140,98,racePlace(playerIdx),ncars,COL_ORANGE);
+        hInfoBand(117,"LAP");     hFrac(140,127,lap,lapsN,COL_ORANGE);
     } else {
-        siprintf(b,"LEFT %d",countAlive()); htextS(134,112,b,COL_ORANGE,2);
-        siprintf(b,"KILLS %d",wrecks); htextS(134,130,b,COL_WHITE,2);
+        int low=(p->contactT<10.0f*60.0f && state==ST_PLAY && (frameNo&16));
+        hInfoBand(88,"REMAINING");     hFrac(140,98,countAlive(),ncars,COL_ORANGE);
+        hInfoBand(117,"CONTACT TIMER"); hTimeVal(140,127,(int)p->contactT,low?COL_RED:COL_ORANGE);
     }
     if(state==ST_COUNT){
         siprintf(b,"%d",countT/60+1);
@@ -3088,7 +3206,7 @@ static void hudResults(void)                          /* bottom screen after the
         } else {
             int lap=c->lap; if(lap<1) lap=1; if(lap>lapsN) lap=lapsN;
             siprintf(b,"%d/%d",lap,lapsN); htextR(176,y,b,col,1);
-            htextR(254,y,c->finished?"FINISH":(c->alive?"RACING":"WRECKED"),col,1);
+            htextR(254,y,c->finished?"FINISH":(c->alive?"RACING":(c->dq?"DQ":"WRECKED")),col,1);
         }
     }
     }

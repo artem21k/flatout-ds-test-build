@@ -1396,7 +1396,13 @@ static void updatePlay(u32 held,u32 down)
 #endif
         }
         if(c->air||c->tumb) driveFree(c,c->air?0.9995f:0.965f);                   /* in the air or on its side / roof there are no tyre forces */
-        else{ int gk=(mapId==4)?fmGround(c->x,c->z):0; if(gk==4) onRoad=1; grdKind=onRoad?0:gk; driveCar(c,thr,str,nit,hb,onRoad); }
+        else{
+            int gk=(mapId==4)?fmGround(c->x,c->z):0, drvRoad;
+            if(gk==4) onRoad=1;
+            grdKind=onRoad?0:gk;
+            drvRoad=(!onRoad && gk!=2 && gk!=3)?1:onRoad;       /* plain grass no longer slows the car (the auto-reset deals with cars that go far out); the HARVEST wheat field and the river still do */
+            driveCar(c,thr,str,nit,hb,drvRoad);
+        }
         if(!c->air && !onRoad && (c->vlat>11.0f||c->vlat<-11.0f))                   /* sliding sideways on the verge trips the car */
             c->wr=clampf(c->wr-((c->vlat>0.0f)?1.0f:-1.0f)*(fabsf(c->vlat)-11.0f)*0.03f,-16.0f,16.0f);
         vertStep(c);

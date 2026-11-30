@@ -106,7 +106,7 @@ typedef struct {
     float skill, skillB, topK, lane;  /* AI personality: current speed factor (rubber-banded), base factor, top-speed factor, lane */
     float prog, nearD;          /* race progress / dist^2 to centre line   */
     int   def[4];               /* roof corner crumple (v16 units)         */
-    int   alive, isPlayer, stuck, reverseT, nitroOn;
+    int   alive, isPlayer, stuck, reverseT, nitroOn, offT;   /* offT: frames spent far outside the road */
     int   idx, lap, finished, finishRank;
     int   sCrash, sWreck, sBonus;   /* derby score: damage dealt, wrecks caused, survivor bonus */
     int   r, g, b;
@@ -192,6 +192,9 @@ static const unsigned char carCol[MAXC][3] = {
 static int   gmode, mapId, diff=2, state, playerIdx, ncars, nobs, npts;
 static int   frameNo, countT, endT, finishCount, wrecks, hudTimer;
 static float camH, shake, menuSpin, arenaH=45.0f;
+#define OFFTRACK_M  8.0f   /* a car this many metres beyond the road edge (the yard edge in the grain yard)... */
+#define OFFTRACK_FR 40     /* ...for this many frames (60 = 1 s) is put back on the road automatically */
+static int offMsgT;
 static int camMode, camMsgT, lookBack, hoodOnly;      /* camera: 0 chase, 1 hood (windscreen), 2 bumper (grille); lookBack = R held */
 static char  endMsg1[32], endMsg2[32];
 static int   paused, endSel, endDirty, endBright, endN, endRows[MAXC];   /* results screen */
@@ -651,7 +654,7 @@ static void placeOnTrack(Car *c,int i,float lane)
 {
     c->x=roadX[i]+nrmX[i]*lane; c->z=roadZ[i]+nrmZ[i]*lane;
     c->h=trkH[i]; c->sn=sinf(c->h); c->cs=cosf(c->h);
-    c->vx=c->vz=0.0f; c->spd=0.0f; c->w=0.0f; c->vlat=0.0f; c->aL=0.0f; c->aY=0.0f; c->idx=i; c->stuck=0; c->reverseT=0;
+    c->vx=c->vz=0.0f; c->spd=0.0f; c->w=0.0f; c->vlat=0.0f; c->aL=0.0f; c->aY=0.0f; c->idx=i; c->stuck=0; c->reverseT=0; c->offT=0;
     c->ar=c->ap=c->wr=c->wp=0.0f; c->air=0; c->airArm=0; c->tumb=0; c->flipT=0; c->gyInit=0;
 }
 
@@ -1354,12 +1357,19 @@ static void updatePlay(u32 held,u32 down)
         lookBack=(held&KEY_Y)!=0;
     } else lookBack=0;
     if(camMsgT>0) camMsgT--;
+    if(offMsgT>0) offMsgT--;
     for(k=0;k<ncars;k++){
         Car *c=&cars[k];
         float thr=0.0f,str=0.0f; int nit=0,hb=0,onRoad=1;
         if(gmode==GM_RACE){
             updateNearest(c,0);
             onRoad=(c->nearD<(HALFW+1.0f)*(HALFW+1.0f));
+            if(state==ST_PLAY && c->alive){                           /* too far from the road: reset onto it (not at the map edge, a few metres out) */
+                float lim=((mapId==4)?yardHW((float)c->idx/(float)npts):HALFW)+OFFTRACK_M;
+                if(c->nearD>lim*lim){
+                    if(++c->offT>OFFTRACK_FR){ placeOnTrack(c,c->idx,0.0f); if(c->isPlayer) offMsgT=90; }
+                } else c->offT=0;
+            }
             if(!TESTRUN && c->lap>lapsN && !c->finished){ c->finished=1; c->finishRank=++finishCount; }
         }
         if(c->hitCool>0) c->hitCool--;
@@ -3161,6 +3171,7 @@ static void hudGameB(void)
         htextC(128,148,b,COL_YEL,4);
     } else if(state==ST_PLAY){
         if(frameNo<90) htextC(128,148,"GO!",COL_GREEN,4);
+        if(offMsgT>0) htextC(128,134,"BACK ON TRACK",COL_YEL,1);
         if(camMsgT>0) htextC(128,148,camMode==0?"CAMERA: CHASE":(camMode==1?"CAMERA: HOOD":"CAMERA: BUMPER"),COL_YEL,1);
     } else if(state==ST_END){
         htextC(128,146,endMsg1,COL_YEL,2);

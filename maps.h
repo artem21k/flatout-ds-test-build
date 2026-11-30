@@ -149,6 +149,9 @@ static int fmNSign;
 static float fsX[FM_NSIGN], fsZ[FM_NSIGN];
 static short fsS[FM_NSIGN];
 static unsigned char fsNit[FM_NSIGN];
+static unsigned short fsId[FM_NSIGN];   /* id of the quads that vanish when this entry is hit (entries of one prop share it) */
+static float fsR[FM_NSIGN];             /* hit radius added to the car radius */
+static unsigned char fsKind[FM_NSIGN];  /* 0 cone, 1 sign board, 2 steel / pipes */
 
 static unsigned int fmRnd(void){ fmSeed=fmSeed*1664525u+1013904223u; return fmSeed>>16; }
 static float fmRf(void){ return (float)(fmRnd()&1023)/1024.0f; }
@@ -364,7 +367,8 @@ static void fmSign(int i,int sd,float off,int tile,int flip,float w,float y0,flo
     if(fmNSign<FM_NSIGN){                                        /* every sign and cone can be knocked down for a little nitro */
         fsX[fmNSign]=roadX[i]+nrmX[i]*(float)sd*off; fsZ[fmNSign]=roadZ[i]+nrmZ[i]*(float)sd*off;
         fsS[fmNSign]=(short)i; fsNit[fmNSign]=(unsigned char)(tile==FL_CONE?2:3);
-        fmBk=2*MAXPTS+1+fmNSign; fmNSign++;
+        fsR[fmNSign]=0.6f; fsKind[fmNSign]=(unsigned char)(tile==FL_CONE?0:1);
+        fmBk=2*MAXPTS+1+fmNSign; fsId[fmNSign]=(unsigned short)fmBk; fmNSign++;
     }
     fmFace(FG_ATLAS,i,sd,off,0.0f,w,y0,y1,tile,flip,255,255,255);
     if(y0>0.2f) fmFace(FG_FLAT,i,sd,off,0.02f,0.07f,0.0f,y0,0,0,92,92,98);
@@ -494,28 +498,7 @@ static void fmBarnDress(float s,int sd,float off,float hl,float hw)
     fmWallQ(i,sd,wall,hl*0.82f-1.2f,hl*0.82f+1.2f,1.25f,3.7f,150,44,30);     /* red door */
 }
 
-/* water tower: four legs, tank, roof */
-static void fmWater(float s,int sd,float off)
-{
-    int i=fmIdx(s); float no=(float)sd*off, ax, lz;
-    for(ax=-2.0f;ax<=2.0f;ax+=4.0f) for(lz=-2.0f;lz<=2.0f;lz+=4.0f) fmBox(FG_FLAT,i,ax,no+lz,0.3f,0.3f,0.0f,11.0f,63,-1,66,62,56);
-    fmBox(FG_FLAT,i,0.0f,no,2.7f,2.7f,11.0f,14.6f,63,-1,128,126,124);
-    fmBox(FG_FLAT,i,0.0f,no,1.5f,1.5f,14.6f,16.0f,63,-1,92,92,96);
-}
-
-/* flatbed truck loaded with hay bales, parked beside the road */
-static void fmHayTruck(float s,int sd,float off)
-{
-    int i=fmIdx(s); float no=(float)sd*off;
-    fmBox(FG_FLAT,i,0.0f,no,3.6f,1.3f,0.9f,1.25f,63,-1,46,56,80);           /* bed */
-    fmBox(FG_FLAT,i,4.5f,no,1.1f,1.3f,0.9f,2.7f,63,-1,56,92,152);           /* cab */
-    fmBox(FG_FLAT,i,-0.2f,no,3.1f,1.15f,1.25f,3.5f,63,-1,198,166,78);       /* hay */
-    fmBox(FG_FLAT,i,-2.3f,no,0.6f,1.4f,0.0f,0.9f,63,-1,22,22,24);           /* wheels */
-    fmBox(FG_FLAT,i,1.6f,no,0.6f,1.4f,0.0f,0.9f,63,-1,22,22,24);
-    fmBox(FG_FLAT,i,4.6f,no,0.6f,1.4f,0.0f,0.9f,63,-1,22,22,24);
-}
-
-/* ---------- grain yard props (HARVEST): gate, rusty hall, loading ramps + old truck, bulldozer, hay bales ---------- */
+/* ---------- grain yard props (HARVEST) ---------- */
 /* a point fo metres along the road and no metres to the right of road point i (no < 0 = left), y above the ground there */
 static void fmPt(float *o,int i,float fo,float no,float y)
 {
@@ -527,6 +510,18 @@ static void fmObs(int i,float fo,float no,float r,int kind)
 {
     float x=roadX[i]+nrmZ[i]*fo+nrmX[i]*no, z=roadZ[i]-nrmX[i]*fo+nrmZ[i]*no;
     if(nobs<MAXOBS) addObs(x,z,r,kind,0,1.0f);
+}
+
+/* a prop that falls apart: every quad built between fmGrpBegin and fmGrpEnd shares one id, and any of its hit points breaks the whole prop */
+static int fmGrpBegin(void){ int keep=fmBk; fmBk=2*MAXPTS+1+fmNSign; return keep; }
+static void fmGrpEnd(int keep){ fmBk=keep; }
+static void fmGrpPt(int i,float fo,float no,float r,int nit,int kind)
+{
+    int k=fmNSign;
+    if(k>=FM_NSIGN) return;
+    fsX[k]=roadX[i]+nrmZ[i]*fo+nrmX[i]*no; fsZ[k]=roadZ[i]-nrmX[i]*fo+nrmZ[i]*no;
+    fsS[k]=(short)i; fsNit[k]=(unsigned char)nit; fsR[k]=r; fsKind[k]=(unsigned char)kind; fsId[k]=(unsigned short)fmBk;
+    fmNSign++;
 }
 
 /* one swung-open wing of a chain-link gate: hinged at (fo,off), swung ang radians towards the road, len long, h high */
@@ -550,15 +545,101 @@ static void fmGate(float s)
     }
 }
 
-/* big rusty riveted shed beside the gate (screenshot 3, left) */
-static void fmRustHall(float s,int sd,float off)
+/* huge water tower (screenshot 2, far left): four steel legs, a riveted grey tank, roof and cap */
+static void fmWaterBig(float s,int sd,float off)
 {
-    int i=fmIdx(s); float no=(float)sd*off, wall=off-4.5f-0.16f;
-    fmBox(FG_ATLAS,i,0.0f,no,7.5f,4.5f,0.0f,8.0f,FM_F|FM_B|FM_L|FM_R,FL_CONC,200,140,98);       /* riveted sheet-metal walls, rust tint */
-    fmBox(FG_FLAT,i,0.0f,no,7.62f,4.62f,2.7f,3.0f,FM_F|FM_B|FM_L|FM_R,-1,120,86,62);            /* darker band */
-    fmBox(FG_FLAT,i,0.0f,no,7.8f,4.8f,8.0f,8.6f,31,-1,92,72,60);                                /* roof slab */
-    fmWallQ(i,sd,wall,-2.6f,2.6f,0.0f,4.4f,36,30,28);                                           /* big dark door facing the road */
-    fmObs(i,-4.5f,no,3.4f,OB_BLOCK); fmObs(i,0.0f,no,3.4f,OB_BLOCK); fmObs(i,4.5f,no,3.4f,OB_BLOCK);
+    int i=fmIdx(s); float no=(float)sd*off, ax, lz;
+    for(ax=-3.4f;ax<=3.4f;ax+=6.8f) for(lz=-3.4f;lz<=3.4f;lz+=6.8f) fmBox(FG_FLAT,i,ax,no+lz,0.5f,0.5f,0.0f,13.0f,15,-1,84,82,76);
+    fmBox(FG_FLAT,i,0.0f,no,3.9f,3.9f,5.5f,6.0f,FM_F|FM_B|FM_L|FM_R,-1,72,70,66);             /* bracing ring */
+    fmBox(FG_ATLAS,i,0.0f,no,5.8f,5.8f,13.0f,25.0f,FM_F|FM_B|FM_L|FM_R,FL_CONC,166,172,176);   /* riveted tank */
+    fmBox(FG_FLAT,i,0.0f,no,5.95f,5.95f,18.0f,19.0f,FM_F|FM_B|FM_L|FM_R,-1,112,116,118);       /* band */
+    fmBox(FG_FLAT,i,0.0f,no,6.1f,6.1f,25.0f,25.8f,31,-1,96,98,102);                            /* roof */
+    fmBox(FG_FLAT,i,0.0f,no,3.0f,3.0f,25.8f,27.4f,31,-1,84,86,90);                             /* cap */
+    fmObs(i,0.0f,no,5.0f,OB_BLOCK);
+}
+
+/* tall white grain silo with a red band and a dark cap */
+static void fmSiloWhite(float s,int sd,float off,float r,float h)
+{
+    int i=fmIdx(s); float no=(float)sd*off;
+    fmBox(FG_ATLAS,i,0.0f,no,r,r,0.0f,h,FM_F|FM_B|FM_L|FM_R,FL_CONC,238,238,232);
+    fmBox(FG_FLAT,i,0.0f,no,r*1.04f,r*1.04f,h*0.52f,h*0.64f,FM_F|FM_B|FM_L|FM_R,-1,176,44,36);
+    fmBox(FG_FLAT,i,0.0f,no,r*1.08f,r*1.08f,h,h+0.8f,31,-1,92,94,98);
+    fmObs(i,0.0f,no,r,OB_BLOCK);
+}
+
+/* slim steel lattice tower with a platform on top */
+static void fmLattice(float s,int sd,float off)
+{
+    int i=fmIdx(s); float no=(float)sd*off, ax, lz;
+    for(ax=-0.9f;ax<=0.9f;ax+=1.8f) for(lz=-0.9f;lz<=0.9f;lz+=1.8f) fmBox(FG_FLAT,i,ax,no+lz,0.16f,0.16f,0.0f,13.0f,15,-1,70,70,74);
+    fmBox(FG_FLAT,i,0.0f,no,1.1f,1.1f,5.0f,5.2f,FM_F|FM_B|FM_L|FM_R,-1,66,66,70);
+    fmBox(FG_FLAT,i,0.0f,no,1.1f,1.1f,9.0f,9.2f,FM_F|FM_B|FM_L|FM_R,-1,66,66,70);
+    fmBox(FG_FLAT,i,0.0f,no,1.5f,1.5f,13.0f,13.5f,31,-1,60,60,64);
+    fmObs(i,0.0f,no,1.2f,OB_BARREL);
+}
+
+/* red barn with a white arched roof (screenshot 2): plank walls, six roof strips, red gable ends, a door at the end */
+static void fmArchBarn(float s,int sd,float off,float hl,float hw)
+{
+    static const float ang[7]={0.0f,0.5236f,1.0472f,1.5708f,2.0944f,2.6180f,3.1416f};
+    int i=fmIdx(s), k, j; float no=(float)sd*off, wh=4.0f, ah=3.8f, c[4][3];
+    fmBox(FG_ATLAS,i,0.0f,no,hl,hw,0.0f,wh,FM_F|FM_B|FM_L|FM_R,FL_LOG,255,100,84);
+    for(k=0;k<6;k++){
+        float z0=cosf(ang[k])*hw, y0=wh+sinf(ang[k])*ah, z1=cosf(ang[k+1])*hw, y1=wh+sinf(ang[k+1])*ah;
+        int sh=(k==2||k==3)?236:((k==1||k==4)?214:192);
+        fmPt(c[0],i,-hl,no+z0,y0); fmPt(c[1],i,hl,no+z0,y0); fmPt(c[2],i,hl,no+z1,y1); fmPt(c[3],i,-hl,no+z1,y1);
+        fmFlat(i,c,sh,sh,sh+4);
+        for(j=0;j<2;j++){
+            float fo=j?hl:-hl;
+            fmPt(c[0],i,fo,no+z0,wh); fmPt(c[1],i,fo,no+z1,wh); fmPt(c[2],i,fo,no+z1,y1); fmPt(c[3],i,fo,no+z0,y0);
+            fmFlat(i,c,172,54,42);
+        }
+    }
+    fmFace(FG_FLAT,i,sd,off,hl+0.06f,hw*0.5f,0.0f,3.2f,0,0,40,30,28);
+}
+
+/* steel pipe rack across the road (screenshot 2): columns on both sides, a truss beam and yellow pipes; it falls apart as one piece */
+static void fmRack(float s)
+{
+    int i=fmIdx(s), keep=fmGrpBegin();
+    fmBox(FG_FLAT,i,-1.3f,-19.5f,0.45f,0.45f,0.0f,7.2f,FM_F|FM_R,-1,58,54,48);        /* thin parts get two faces only (the DS has no spare polygons) */
+    fmBox(FG_FLAT,i, 1.3f,-19.5f,0.45f,0.45f,0.0f,7.2f,FM_F|FM_R,-1,58,54,48);
+    fmBox(FG_FLAT,i, 0.0f,-19.5f,0.25f,0.25f,3.2f,3.5f,FM_R|FM_F,-1,66,62,56);
+    fmBox(FG_FLAT,i,-1.3f,8.2f,0.45f,0.45f,0.0f,7.2f,FM_F|FM_R,-1,58,54,48);           /* right-hand posts, off the racing line */
+    fmBox(FG_FLAT,i, 1.3f,8.2f,0.45f,0.45f,0.0f,7.2f,FM_F|FM_R,-1,58,54,48);
+    fmBox(FG_FLAT,i, 0.0f,-5.5f,0.35f,14.1f,6.5f,7.1f,FM_F|FM_BOT,-1,66,62,56);        /* beam over the road: front and underside */
+    fmBox(FG_FLAT,i, 0.0f,-14.0f,5.2f,0.35f,5.0f,5.6f,FM_R|FM_BOT,-1,182,152,70);
+    fmBox(FG_FLAT,i, 0.0f,-9.0f,5.2f,0.30f,5.8f,6.3f,FM_R|FM_BOT,-1,176,146,66);
+    fmBox(FG_FLAT,i, 0.0f,-3.5f,5.2f,0.30f,5.8f,6.3f,FM_R|FM_BOT,-1,176,146,66);
+    fmGrpPt(i,-1.3f,-19.5f,0.9f,6,2); fmGrpPt(i,1.3f,-19.5f,0.9f,6,2);
+    fmGrpPt(i,-1.3f,8.2f,0.8f,6,2);   fmGrpPt(i,1.3f,8.2f,0.8f,6,2);
+    fmGrpEnd(keep);
+}
+
+/* the long pipe run along the whole left side of the yard, in 3-segment pieces; every piece breaks */
+static void fmLeftPipes(float s0,float s1,float off)
+{
+    int i0=fmIdx(s0), i1=fmIdx(s1), i;
+    for(i=i0;i<=i1;i+=3){
+        float a=1.5f*sqrtf(seg2[i]); int keep=fmGrpBegin();
+        fmBox(FG_FLAT,i,0.0f,-off,0.25f,0.25f,0.0f,3.7f,FM_R|FM_F,-1,70,66,60);        /* post */
+        fmBox(FG_FLAT,i,0.0f,-off,a,0.30f,2.4f,2.95f,FM_R|FM_T,-1,168,138,66);         /* two pipes on top of each other */
+        fmBox(FG_FLAT,i,0.0f,-off,a,0.30f,3.05f,3.6f,FM_R|FM_T,-1,120,92,64);
+        fmGrpPt(i,0.0f,-off,0.9f,3,2);
+        fmGrpEnd(keep);
+    }
+}
+
+/* the long low building behind the pipes, along the whole left side of the yard */
+static void fmLongHouse(float s0,float s1,float off)
+{
+    int i0=fmIdx(s0), i1=fmIdx(s1), i;
+    for(i=i0;i<=i1;i+=3){
+        float a=1.5f*sqrtf(seg2[i]);
+        fmBox(FG_ATLAS,i,0.0f,-off,a,6.0f,0.0f,6.5f,FM_R,FL_CONC,156,132,108);
+        fmWallQ(i,-1,off-6.0f-0.1f,-a+1.0f,a-1.0f,2.2f,3.6f,44,48,56);                     /* windows */
+    }
 }
 
 /* loading ramps: three steel plates with dark grating between them, rising along the road and dropping at the end */
@@ -584,14 +665,13 @@ static void fmRampPlates(int i,float no,float fo0,float L,float ht)
     }
 }
 
-/* the screenshot 2 scene: ramps (a real jump) leading towards an old blue truck loaded with hay, cones beside the ramps */
+/* screenshot 1: ramps (a real jump) leading towards an old blue truck loaded with hay, a stack of bales behind it, cones beside the ramps */
 static void fmLoaderScene(float s,int sd,float off)
 {
-    int i=fmIdx(s), ic, k; float no=(float)sd*off, fo0=-12.0f, L=9.0f, ht=1.0f;
+    int i=fmIdx(s), ic, k; float no=(float)sd*off, bo=(float)sd*(off+5.2f), fo0=-12.0f, L=9.0f, ht=1.0f;
     float fx=nrmZ[i], fz=-nrmX[i], lx=nrmX[i], lz=nrmZ[i];
     fmRampPlates(i,no,fo0,L,ht);
     fmRampAdd(roadX[i]+fx*fo0+lx*no,roadZ[i]+fz*fo0+lz*no,fx,fz,lx,lz,L,ht,2.2f);
-    /* truck: deck, cab, hood, grille, lamps, windscreen, wheels */
     fmBox(FG_FLAT,i,1.85f,no,2.35f,1.25f,0.95f,1.25f,31,-1,62,78,98);                         /* flat deck */
     fmBox(FG_FLAT,i,5.05f,no,0.95f,1.25f,0.95f,2.85f,31,-1,88,130,174);                       /* cab, faded blue */
     fmBox(FG_FLAT,i,6.95f,no,0.95f,1.15f,0.95f,1.95f,31,-1,92,136,180);                       /* long round hood */
@@ -601,16 +681,20 @@ static void fmLoaderScene(float s,int sd,float off)
     fmFace(FG_FLAT,i,sd,off,6.05f,0.95f,1.95f,2.70f,0,0,40,58,78);                            /* windscreen */
     fmBox(FG_FLAT,i,1.0f,no,0.55f,1.45f,0.0f,0.95f,31,-1,22,22,24);                           /* wheels */
     fmBox(FG_FLAT,i,5.2f,no,0.60f,1.45f,0.0f,0.95f,31,-1,22,22,24);
-    for(k=0;k<3;k++) fmBox(FG_FLAT,i,0.4f+1.4f*(float)k,no,0.66f,1.10f,1.25f,2.15f,FM_F|FM_B|FM_L|FM_R|FM_T,-1,204,170,84);   /* hay, lower row */
-    for(k=0;k<2;k++) fmBox(FG_FLAT,i,1.1f+1.4f*(float)k,no,0.66f,1.00f,2.15f,3.05f,FM_F|FM_B|FM_L|FM_R|FM_T,-1,196,162,78);   /* upper row */
+    for(k=0;k<3;k++) fmBox(FG_FLAT,i,0.4f+1.4f*(float)k,no,0.66f,1.10f,1.25f,2.15f,FM_F|FM_B|FM_L|FM_R|FM_T,-1,204,170,84);   /* hay on the deck */
+    for(k=0;k<2;k++) fmBox(FG_FLAT,i,1.1f+1.4f*(float)k,no,0.66f,1.00f,2.15f,3.05f,FM_F|FM_B|FM_L|FM_R|FM_T,-1,196,162,78);
     fmObs(i,0.3f,no,1.35f,OB_BLOCK); fmObs(i,2.4f,no,1.35f,OB_BLOCK); fmObs(i,4.6f,no,1.35f,OB_BLOCK); fmObs(i,6.8f,no,1.35f,OB_BLOCK);
+    for(k=0;k<3;k++) fmBox(FG_FLAT,i,-0.4f+2.5f*(float)k,bo,1.2f,1.0f,0.0f,1.3f,FM_F|FM_B|FM_L|FM_R|FM_T,-1,200,166,80);      /* big stack behind the truck */
+    for(k=0;k<2;k++) fmBox(FG_FLAT,i, 0.8f+2.5f*(float)k,bo,1.2f,1.0f,1.3f,2.6f,FM_F|FM_B|FM_L|FM_R|FM_T,-1,196,162,76);
+    fmBox(FG_FLAT,i,2.1f,bo,1.2f,1.0f,2.6f,3.9f,FM_F|FM_B|FM_L|FM_R|FM_T,-1,204,170,84);
+    fmObs(i,0.0f,bo,1.6f,OB_BLOCK); fmObs(i,2.5f,bo,1.6f,OB_BLOCK); fmObs(i,4.8f,bo,1.6f,OB_BLOCK);
     for(k=1;k<=2;k++){                                                                         /* cones beside the ramps */
         ic=(i+npts-k)%npts;
         fmSign(ic,sd,off-3.0f,FL_CONE,0,0.38f,0.0f,0.85f); fmSign(ic,sd,off+3.0f,FL_CONE,0,0.38f,0.0f,0.85f);
     }
 }
 
-/* tracked bulldozer (screenshot 3, right), faces along the road */
+/* tracked bulldozer (screenshot 2, right), faces along the road */
 static void fmDozer(float s,int sd,float off)
 {
     int i=fmIdx(s); float no=(float)sd*off;
@@ -625,16 +709,6 @@ static void fmDozer(float s,int sd,float off)
     fmBox(FG_FLAT,i,2.2f,no-1.3f,0.8f,0.12f,0.60f,0.85f,31,-1,60,58,50);                      /* blade arms */
     fmBox(FG_FLAT,i,2.2f,no+1.3f,0.8f,0.12f,0.60f,0.85f,31,-1,60,58,50);
     fmObs(i,-0.8f,no,1.5f,OB_BLOCK); fmObs(i,1.0f,no,1.5f,OB_BLOCK); fmObs(i,2.8f,no,1.6f,OB_BLOCK);
-}
-
-/* a stack of hay bales: two on the ground, one on top */
-static void fmBales(float s,int sd,float off)
-{
-    int i=fmIdx(s); float no=(float)sd*off;
-    fmBox(FG_FLAT,i,-1.3f,no,1.2f,1.0f,0.0f,1.3f,FM_F|FM_B|FM_L|FM_R|FM_T,-1,200,166,80);
-    fmBox(FG_FLAT,i, 1.3f,no,1.2f,1.0f,0.0f,1.3f,FM_F|FM_B|FM_L|FM_R|FM_T,-1,194,160,74);
-    fmBox(FG_FLAT,i, 0.0f,no,1.2f,1.0f,1.3f,2.6f,FM_F|FM_B|FM_L|FM_R|FM_T,-1,204,170,84);
-    fmObs(i,-1.3f,no,1.6f,OB_BLOCK); fmObs(i,1.3f,no,1.6f,OB_BLOCK);
 }
 
 static void fmBuildProps1(void)
@@ -715,33 +789,28 @@ static void fmBuildProps1(void)
     for(s=0.622f;s<0.702f;s+=0.010f) fmSign(fmIdx(s),-1,8.8f,FL_CHEV,0,0.7f,0.9f,2.4f);
     fmCones(0.600f,0.700f,1,7.0f,0.0035f);
     fmPlank(fmIdx(0.662f),-1,3.0f,0.3f,1.7f); fmPlank(fmIdx(0.665f),-1,1.0f,-0.5f,1.9f);
-    /* ---- grain yard (lap video + screenshots): the barns and the steel pipe racks stand on the LEFT, silos on the right ---- */
-    fmGate(0.786f);                                                     /* chain-link gate standing open at the entrance of the yard */
-    fmRustHall(0.776f,-1,19.5f);                                        /* big riveted rusty shed beside the gate */
+    /* ---- grain yard (lap video + screenshots): barns, long house and pipes on the LEFT, towers, red arched barn and dozer on the RIGHT ---- */
+    fmGate(0.786f);                                                     /* chain-link gate standing open at the entrance */
+    fmWaterBig(0.781f,-1,28.0f);                                        /* huge water tower, far left behind the gate */
+    fmLongHouse(0.778f,0.956f,52.0f);                                   /* long house along the whole left side */
+    fmLeftPipes(0.780f,0.955f,23.2f);                                   /* long pipe run in front of it - breaks piece by piece */
     fmBarnB(0.800f,-1,33.0f,13.0f,6.0f,FL_LOG,232,226,218,98,86,72); fmBarnDress(0.800f,-1,33.0f,13.0f,6.0f);   /* long grey plank barn */
     fmBarnB(0.848f,-1,36.0f,9.0f,7.5f,FL_CONC,150,170,196,126,130,136);       /* big metal barn, open door */
-    fmBarnB(0.888f,-1,34.0f,9.0f,6.0f,FL_LOG,255,100,84,226,228,232);         /* red barn, white roof */
-    fmBarnB(0.926f,-1,30.0f,6.0f,5.0f,FL_LOG,255,100,84,92,60,46);            /* small red barn */
+    fmBarnB(0.884f,-1,31.0f,9.0f,6.5f,FL_CONC,150,166,186,120,126,134);       /* corrugated shed behind the loading ramps */
+    fmWallQ(fmIdx(0.884f),-1,31.0f-6.5f-0.16f,-4.2f,4.2f,0.0f,4.2f,26,26,30);   /* its big dark doorway facing the road */
+    fmBarnB(0.912f,-1,34.0f,9.0f,6.0f,FL_LOG,255,100,84,226,228,232);         /* red barn, white roof */
+    fmBarnB(0.934f,-1,30.0f,6.0f,5.0f,FL_LOG,255,100,84,92,60,46);            /* small red barn */
     fmBarnB(0.962f,-1,28.0f,8.0f,6.0f,FL_CONC,172,182,198,150,152,158);
-    fmWater(0.822f,-1,48.0f); fmWater(0.866f,-1,54.0f);
-    fmHayTruck(0.866f,-1,26.0f);
-    fmSilo(0.790f,1,29.0f,4.2f,15.0f); fmSilo(0.801f,1,30.0f,4.2f,15.0f); fmSilo(0.812f,1,28.0f,4.0f,14.0f);
+    fmSilo(0.790f,1,29.0f,4.2f,15.0f); fmSilo(0.801f,1,30.0f,4.2f,15.0f);
     fmSilo(0.868f,1,30.0f,4.4f,15.0f); fmSilo(0.880f,1,28.5f,4.0f,13.0f); fmSilo(0.906f,1,27.0f,3.8f,12.0f);
+    fmDozer(0.814f,1,16.0f);                                            /* tracked bulldozer, right side of the yard */
+    fmSiloWhite(0.835f,1,13.0f,2.6f,17.0f);                             /* white silo and a slim steel tower between the pipes and the red barn */
+    fmLattice(0.8405f,1,18.5f);
+    fmArchBarn(0.838f,1,30.0f,9.5f,7.5f);                              /* red barn with the white arched roof */
     {   int rk;
-        for(rk=0;rk<4;rk++){                                              /* pipe racks: lattice columns on the left, truss beam and yellow pipes over the road */
-            int ri=fmIdx(0.838f+0.0105f*(float)rk);
-            fmBox(FG_FLAT,ri,-1.3f,-19.5f,0.45f,0.45f,0.0f,7.2f,63,-1,58,54,48);
-            fmBox(FG_FLAT,ri, 1.3f,-19.5f,0.45f,0.45f,0.0f,7.2f,63,-1,58,54,48);
-            fmBox(FG_FLAT,ri, 0.0f,-19.5f,0.25f,0.25f,3.2f,3.5f,63,-1,66,62,56);
-            fmBox(FG_FLAT,ri, 0.0f,-6.0f,0.35f,13.5f,6.5f,7.1f,63,-1,66,62,56);   /* beam from the columns over the road */
-            fmBox(FG_FLAT,ri, 0.0f,-14.0f,5.2f,0.35f,5.0f,5.6f,63,-1,182,152,70);
-            fmBox(FG_FLAT,ri, 0.0f,-9.0f,5.2f,0.30f,5.8f,6.3f,63,-1,176,146,66);
-            fmBox(FG_FLAT,ri, 0.0f,-3.5f,5.2f,0.30f,5.8f,6.3f,63,-1,176,146,66);
-        }
+        for(rk=0;rk<4;rk++) fmRack(0.838f+0.0105f*(float)rk);          /* steel pipe racks over the road - each one collapses when hit */
     }
-    fmDozer(0.826f,1,15.0f);                                            /* tracked bulldozer, right side of the yard */
-    fmBales(0.858f,-1,12.5f);                                           /* stack of hay bales, left side of the yard */
-    fmLoaderScene(0.872f,1,12.5f);                                      /* loading ramps (jump) + old blue truck with hay, right side */
+    fmLoaderScene(0.882f,-1,12.5f);                                     /* where the pipes end: loading ramps (jump), old blue truck with hay, bale stack */
     fmCones(0.805f,0.870f,1,7.0f,0.0035f);
     fmBox(FG_ATLAS,fmIdx(0.948f),0.0f,-13.0f,9.0f,0.9f,0.0f,3.2f,FM_F|FM_B|FM_L|FM_R|FM_T,FL_ROCK,190,184,172);   /* stone wall */
     fmCones(0.905f,0.975f,-1,7.0f,0.0035f);
@@ -1047,12 +1116,17 @@ static void fmBreakCheck(Car *c)
         int ds=fsS[k]-i; float dx,dz,rr;
         if(ds<0) ds=-ds;
         if(ds>2 && ds<npts-2) continue;
-        if(fmBroken[2*MAXPTS+1+k]) continue;
-        dx=c->x-fsX[k]; dz=c->z-fsZ[k]; rr=c->cr+0.6f;
+        if(fmBroken[fsId[k]]) continue;
+        dx=c->x-fsX[k]; dz=c->z-fsZ[k]; rr=c->cr+fsR[k];
         if(dx*dx+dz*dz<rr*rr){
-            fmBroken[2*MAXPTS+1+k]=1; got+=fsNit[k];
-            if(fsNit[k]==2) fmFly(fsX[k],0.5f,fsZ[k],c,1,i,i,480,740,480,255,120,24);               /* cone */
-            else            fmFly(fsX[k],1.0f,fsZ[k],c,1,i,i,1100,700,90,240,200,10);              /* sign board */
+            fmBroken[fsId[k]]=1; got+=fsNit[k];
+            if(fsKind[k]==0)      fmFly(fsX[k],0.5f,fsZ[k],c,1,i,i,480,740,480,255,120,24);        /* cone */
+            else if(fsKind[k]==1) fmFly(fsX[k],1.0f,fsZ[k],c,1,i,i,1100,700,90,240,200,10);       /* sign board */
+            else {                                                                                 /* steel: pipes and girders come apart */
+                int q;
+                for(q=0;q<5;q++)
+                    fmFly(fsX[k]+(rndf()-0.5f)*4.0f,0.6f+rndf()*3.0f,fsZ[k]+(rndf()-0.5f)*4.0f,c,1,i,i,2200,60+q*40,600,(q&1)?196:84,(q&1)?164:82,(q&1)?60:76);
+            }
         }
     }
     if(got>0){

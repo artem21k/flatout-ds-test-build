@@ -49,10 +49,18 @@ jobs:
               exit 1
             fi
           done
-          # stale file from older versions that would otherwise be ignored: warn
-          if [ -f forestmap.h ] || [ -f source/forestmap.h ]; then echo "NOTE: forestmap.h is no longer used (renamed to maps.h) - you can delete it."; fi
-          # show the CI run number on the main menu (bottom right) so you can see which build is running on the DS
+
+          if [ -f forestmap.h ] || [ -f source/forestmap.h ]; then
+            echo "NOTE: forestmap.h is no longer used (renamed to maps.h) - you can delete it."
+          fi
+
+          # Автофікс конфлікту імені fp в maps.h та переповнення engHi в audio.h
+          sed -i 's/\bfp\[/fprops[/g' proj/source/maps.h proj/source/main.c
+          sed -i 's/unsigned char engHi\[8\]/u16 engHi[8]/' proj/source/audio.h
+
+          # Показуємо номер збірки в меню
           sed -i "s/BUILD 8/RUN ${GITHUB_RUN_NUMBER:-0}/" proj/source/main.c
+
           echo "=== FILES USED (sha1) ==="
           ( cd proj/source && sha1sum main.c audio.h sounds.h cars.h maps.h )
           grep -c "SFX_ENGINE_7" proj/source/sounds.h || true
@@ -125,6 +133,6 @@ jobs:
       - name: Upload NDS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Flatout-DS-run${{ github.run_number }}
+          name: Flatout-DS
           path: proj/Flatout-DS.nds
           if-no-files-found: error

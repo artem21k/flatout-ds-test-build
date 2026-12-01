@@ -146,12 +146,15 @@ static unsigned short fqB[FM_QMAX];
 static unsigned char fmBroken[FM_BRKMAX];
 static int fmBk=0;                     /* id given to the quads added right now (0 = not breakable) */
 static int fmNSign;
+static void fmPropReset(void);        /* fallen props, further down */
 static float fsX[FM_NSIGN], fsZ[FM_NSIGN];
 static short fsS[FM_NSIGN];
 static unsigned char fsNit[FM_NSIGN];
 static unsigned short fsId[FM_NSIGN];   /* id of the quads that vanish when this entry is hit (entries of one prop share it) */
 static float fsR[FM_NSIGN];             /* hit radius added to the car radius */
-static unsigned char fsKind[FM_NSIGN];  /* 0 cone, 1 sign board, 2 steel / pipes */
+static unsigned char fsKind[FM_NSIGN];  /* 0 cone, 1 sign board, 2 steel / pipes, 3 chain-link panel */
+static float fsAx[FM_NSIGN], fsAz[FM_NSIGN];   /* horizontal axis a steel / panel prop tips over (unit vector) */
+static float fmGrpAf=1.0f, fmGrpAn=0.0f;       /* axis of the group being built, in the road frame (along, across) */
 
 static unsigned int fmRnd(void){ fmSeed=fmSeed*1664525u+1013904223u; return fmSeed>>16; }
 static float fmRf(void){ return (float)(fmRnd()&1023)/1024.0f; }
@@ -513,7 +516,8 @@ static void fmObs(int i,float fo,float no,float r,int kind)
 }
 
 /* a prop that falls apart: every quad built between fmGrpBegin and fmGrpEnd shares one id, and any of its hit points breaks the whole prop */
-static int fmGrpBegin(void){ int keep=fmBk; fmBk=2*MAXPTS+1+fmNSign; return keep; }
+static int fmGrpBegin(void){ int keep=fmBk; fmBk=2*MAXPTS+1+fmNSign; fmGrpAf=1.0f; fmGrpAn=0.0f; return keep; }
+static void fmGrpAxis(float af,float an){ float l=sqrtf(af*af+an*an); if(l<0.001f) l=1.0f; fmGrpAf=af/l; fmGrpAn=an/l; }      /* the way the prop will tip over: along / across the road */
 static void fmGrpEnd(int keep){ fmBk=keep; }
 static void fmGrpPt(int i,float fo,float no,float r,int nit,int kind)
 {
@@ -521,6 +525,7 @@ static void fmGrpPt(int i,float fo,float no,float r,int nit,int kind)
     if(k>=FM_NSIGN) return;
     fsX[k]=roadX[i]+nrmZ[i]*fo+nrmX[i]*no; fsZ[k]=roadZ[i]-nrmX[i]*fo+nrmZ[i]*no;
     fsS[k]=(short)i; fsNit[k]=(unsigned char)nit; fsR[k]=r; fsKind[k]=(unsigned char)kind; fsId[k]=(unsigned short)fmBk;
+    fsAx[k]=nrmZ[i]*fmGrpAf+nrmX[i]*fmGrpAn; fsAz[k]=-nrmX[i]*fmGrpAf+nrmZ[i]*fmGrpAn;
     fmNSign++;
 }
 
@@ -603,6 +608,7 @@ static void fmArchBarn(float s,int sd,float off,float hl,float hw)
 static void fmRack(float s)
 {
     int i=fmIdx(s), keep=fmGrpBegin();
+    fmGrpAxis(0.0f,1.0f);                                                              /* the rack topples forwards / backwards */
     fmBox(FG_FLAT,i,-1.3f,-19.5f,0.45f,0.45f,0.0f,7.2f,FM_F|FM_R,-1,58,54,48);        /* thin parts get two faces only (the DS has no spare polygons) */
     fmBox(FG_FLAT,i, 1.3f,-19.5f,0.45f,0.45f,0.0f,7.2f,FM_F|FM_R,-1,58,54,48);
     fmBox(FG_FLAT,i, 0.0f,-19.5f,0.25f,0.25f,3.2f,3.5f,FM_R|FM_F,-1,66,62,56);
@@ -623,6 +629,7 @@ static void fmLeftPipes(float s0,float s1,float off)
     int i0=fmIdx(s0), i1=fmIdx(s1), i;
     for(i=i0;i<=i1;i+=3){
         float a=1.5f*sqrtf(seg2[i]); int keep=fmGrpBegin();
+        fmGrpAxis(1.0f,0.0f);
         fmBox(FG_FLAT,i,0.0f,-off,0.25f,0.25f,0.0f,3.7f,FM_R|FM_F,-1,70,66,60);        /* post */
         fmBox(FG_FLAT,i,0.0f,-off,a,0.30f,2.4f,2.95f,FM_R|FM_T,-1,168,138,66);         /* two pipes on top of each other */
         fmBox(FG_FLAT,i,0.0f,-off,a,0.30f,3.05f,3.6f,FM_R|FM_T,-1,120,92,64);
@@ -675,6 +682,7 @@ static void fmFenceRun(int i,float fo0,float no0,float fo1,float no1)
         float t0=(float)k/(float)n, t1=(float)(k+1)/(float)n, c[4][3];
         float fa=fo0+(fo1-fo0)*t0, na=no0+(no1-no0)*t0, fb=fo0+(fo1-fo0)*t1, nb=no0+(no1-no0)*t1;
         int keep=fmGrpBegin();
+        fmGrpAxis(fb-fa,nb-na);
         fmPt(c[0],i,fa,na,0.0f); fmPt(c[1],i,fb,nb,0.0f); fmPt(c[2],i,fb,nb,2.4f); fmPt(c[3],i,fa,na,2.4f);
         fmUV(FL_MET,0,&u0,&u1,&vb,&vt); fmAdd(FG_ATLAS,i,c,u0,u1,vb,vt,255,255,255);
         fmBox(FG_FLAT,i,fa,na,0.07f,0.07f,0.0f,2.6f,FM_F|FM_R,-1,128,130,134);               /* post at its start */
@@ -994,6 +1002,7 @@ static void fmBuild(void)
     fmSeed=fmTrk?0x51C3B7Du:0x2F6E1A9u; nfq=0; nft=0; nobs=0;
     fmZ=fmTrk?fmZones1:fmZones0; fmNZ=fmTrk?FM_NZONES1:FM_NZONES0;
     fmBk=0; fmNSign=0; fmRampOn=0; for(i=0;i<FM_BRKMAX;i++) fmBroken[i]=0;
+    fmPropReset();
     for(i=0;i<FMG_ROWS*FMG_COLS;i++) fmGridRT[i]=fmGrid[i];
     if(fmTrk){                                                      /* the open yard: every cell near the road in the yard stretch */
         int pi,gr,gc;
@@ -1052,31 +1061,32 @@ static void fmInitTex(void)
     curTex=-1;
 }
 
+static int fmBackW(void){ return lookBack?FM_WBACK:2; }          /* road segments drawn behind the car: 2 are enough for the chase camera, all when looking back */
 static void fmDrawTrees(int base)
 {
     int m,k,tw=texDefs[TX_PINE].w*16, th=texDefs[TX_PINE].h*16, hw=K16(1.75f), h=K16(7.0f);
     if(fmTrk){                                                    /* HARVEST: oaks in yellow / lime leaves instead of pines */
         useTex(TX_WHITE);
-        for(m=-FM_WBACK;m<=FM_WFWD;m++){
+        for(m=-fmBackW();m<=perfWf[perfLevel];m++){
             int i=(base+m+npts)%npts;
             for(k=ftGS[i];k<ftGS[i+1];k++){
                 const FTree *t=&ft[ftOrd[k]];
                 int dx=(t->tx>>12)-camXi, dz=(t->tz>>12)-camZi;
-                if(dx*dx+dz*dz>62*62) continue;
-                if(dx*camFxi+dz*camFzi< -384) continue;
+                if(dx*dx+dz*dz>(int)perfTree[perfLevel]*(int)perfTree[perfLevel]) continue;
+                if(!inView(t->tx>>12,t->tz>>12,5)) continue;
                 oakDraw(t->tx,t->ty,t->tz,t->sc,t->var,k);
             }
         }
         return;
     }
     useTex(TX_PINE);
-    for(m=-FM_WBACK;m<=FM_WFWD;m++){
+    for(m=-fmBackW();m<=perfWf[perfLevel];m++){
         int i=(base+m+npts)%npts;
         for(k=ftGS[i];k<ftGS[i+1];k++){
             const FTree *t=&ft[ftOrd[k]];
             int dx=(t->tx>>12)-camXi, dz=(t->tz>>12)-camZi, x0,z0,ua,ub,tr,tg,tb;
-            if(dx*dx+dz*dz>62*62) continue;
-            if(dx*camFxi+dz*camFzi< -384) continue;
+            if(dx*dx+dz*dz>(int)perfTree[perfLevel]*(int)perfTree[perfLevel]) continue;
+            if(!inView(t->tx>>12,t->tz>>12,5)) continue;
             if(fmTrk){ if(t->var==0){ tr=255;tg=222;tb=146; } else if(t->var==1){ tr=255;tg=200;tb=112; } else { tr=236;tg=228;tb=150; } }   /* autumn tints */
             else if(t->var==0){ tr=255;tg=255;tb=255; } else if(t->var==1){ tr=228;tg=238;tb=214; } else { tr=255;tg=226;tb=176; }
             x0=(hw*camRxi)>>12; z0=(hw*camRzi)>>12;
@@ -1093,19 +1103,130 @@ static void fmDrawTrees(int base)
     }
 }
 
+/* ---------- fallen props: broken fences, cones, signs and pipes stay where they fell ----------
+   Light things (cones, signs) are thrown: they fly, bounce, slide and lie there; a car can drive into them again and shove them on.
+   Fences, panels, pipe pieces and whole pipe racks tip over about their base edge (away from the car) and stay lying there.
+   Only the quads of the broken id are moved when they are drawn, so this costs nothing until something is broken. */
+#define FP_MAX 40
+typedef struct {
+    unsigned char used, kind, rest;                 /* kind 0 = thrown, 1 = tips over */
+    int id, k0, ix, iz, ox, oy, oz, ipx, ipy, ipz;  /* k0: hit entry (thrown), ix/iz: position x16 for a quick test, o*: drawing offset (f32), ip*: pivot (f32) */
+    float x, y, z, vx, vy, vz, ang, angv, tgt, phi, r, m;
+    unsigned age;
+} FProp;
+static FProp fp[FP_MAX];
+static unsigned char fmPropIdx[FM_BRKMAX];          /* 0 = none, else index + 1 */
+static unsigned fpClock;
+
+static void fmPropReset(void){ int i; for(i=0;i<FP_MAX;i++) fp[i].used=0; for(i=0;i<FM_BRKMAX;i++) fmPropIdx[i]=0; fpClock=0; }
+
+static FProp *fmPropNew(int id)
+{
+    int k, best=-1; unsigned ba=0xFFFFFFFFu;
+    if(fmPropIdx[id]) return 0;
+    for(k=0;k<FP_MAX;k++) if(!fp[k].used){ best=k; break; }
+    if(best<0){                                     /* table full: the oldest prop that lies still disappears */
+        for(k=0;k<FP_MAX;k++) if(fp[k].rest && fp[k].age<ba){ ba=fp[k].age; best=k; }
+        if(best<0) for(k=0;k<FP_MAX;k++) if(fp[k].age<ba){ ba=fp[k].age; best=k; }
+        fmPropIdx[fp[best].id]=0;
+    }
+    memset(&fp[best],0,sizeof(FProp));
+    fp[best].used=1; fp[best].id=id; fp[best].age=++fpClock; fmPropIdx[id]=(unsigned char)(best+1);
+    return &fp[best];
+}
+
+static void fmPropThrow(int id,int k0,const Car *c,float m,float r)
+{
+    FProp *p=fmPropNew(id);
+    if(!p) return;
+    p->kind=0; p->k0=k0; p->m=m; p->r=r;
+    p->vx=c->vx*0.55f+(rndf()-0.5f)*2.0f; p->vz=c->vz*0.55f+(rndf()-0.5f)*2.0f; p->vy=2.5f+rndf()*2.0f;
+    p->ix=(int)(fsX[k0]*16.0f); p->iz=(int)(fsZ[k0]*16.0f);
+}
+
+/* (ax,az) = horizontal axis the prop tips over; it falls away from the car */
+static void fmPropTilt(int id,const Car *c,float ax,float az)
+{
+    int q, v, n=0, miny=0x7FFFFFFF; float sx=0.0f, sz=0.0f, cx, cz, side, sgn, ufx, ufz, mp=-1.0e9f, px, pz;
+    FProp *p;
+    for(q=0;q<nfq;q++) if(fqB[q]==id){
+        n++; sx+=(float)fq[q].tx; sz+=(float)fq[q].tz;
+        for(v=0;v<4;v++){ int y=fq[q].ty+fq[q].v[v*3+1]; if(y<miny) miny=y; }
+    }
+    if(!n) return;
+    p=fmPropNew(id);
+    if(!p) return;
+    cx=sx/(float)n/4096.0f; cz=sz/(float)n/4096.0f;
+    side=(c->x-cx)*(-az)+(c->z-cz)*ax;
+    sgn=(side>0.0f)?-1.0f:1.0f;                     /* +1 tips towards (-az,ax) */
+    ufx=sgn*(-az); ufz=sgn*ax;
+    for(q=0;q<nfq;q++) if(fqB[q]==id) for(v=0;v<4;v++){
+        float pr=((float)(fq[q].tx+fq[q].v[v*3])*ufx+(float)(fq[q].tz+fq[q].v[v*3+2])*ufz)/4096.0f;
+        if(pr>mp) mp=pr;
+    }
+    mp-=cx*ufx+cz*ufz;                              /* pivot: the lower edge on the side it falls to */
+    px=cx+ufx*mp; pz=cz+ufz*mp;
+    p->kind=1; p->ipx=(int)(px*4096.0f); p->ipy=miny; p->ipz=(int)(pz*4096.0f);
+    p->phi=atan2f(-az,ax)*57.29578f; p->tgt=sgn*88.0f; p->ang=0.0f; p->angv=sgn*40.0f;
+}
+
+static void fmUpdateProps(void)
+{
+    int k;
+    for(k=0;k<FP_MAX;k++){
+        FProp *p=&fp[k];
+        if(!p->used || p->rest) continue;
+        if(p->kind){                                                       /* tipping over, a little bounce, lying */
+            float s=(p->tgt>0.0f)?1.0f:-1.0f;
+            p->angv+=s*520.0f*DT; p->ang+=p->angv*DT;
+            if(p->ang*s>=88.0f){ p->ang=p->tgt; p->angv=-p->angv*0.22f; if(fabsf(p->angv)<40.0f){ p->angv=0.0f; p->rest=1; } }
+        } else {                                                           /* thrown: flies, bounces, slides to a stop */
+            p->vy-=G_AIR*DT; p->x+=p->vx*DT; p->y+=p->vy*DT; p->z+=p->vz*DT;
+            if(p->y<0.0f){ p->y=0.0f; p->vy=-p->vy*0.35f; p->vx*=0.7f; p->vz*=0.7f; if(p->vy<1.5f) p->vy=0.0f; }
+            if(p->y==0.0f){ p->vx*=0.88f; p->vz*=0.88f; if(p->vy==0.0f && fabsf(p->vx)+fabsf(p->vz)<0.4f){ p->vx=p->vz=0.0f; p->rest=1; } }
+            p->ox=(int)(p->x*4096.0f); p->oy=(int)(p->y*4096.0f); p->oz=(int)(p->z*4096.0f);
+            p->ix=(int)((fsX[p->k0]+p->x)*16.0f); p->iz=(int)((fsZ[p->k0]+p->z)*16.0f);
+        }
+    }
+}
+
+/* a car running into a lying cone / sign shoves it on and loses a little speed */
+static void fmPropsVsCar(Car *c)
+{
+    int k, xi=(int)(c->x*16.0f), zi=(int)(c->z*16.0f);
+    for(k=0;k<FP_MAX;k++){
+        FProp *p=&fp[k]; int dxi, dzi; float dx, dz, rr, d2, d, nx, nz, vn;
+        if(!p->used || p->kind) continue;
+        dxi=xi-p->ix; if(dxi>56||dxi<-56) continue;
+        dzi=zi-p->iz; if(dzi>56||dzi<-56) continue;
+        dx=fsX[p->k0]+p->x-c->x; dz=fsZ[p->k0]+p->z-c->z; rr=c->cr+p->r; d2=dx*dx+dz*dz;
+        if(d2>=rr*rr || d2<0.0001f) continue;
+        d=sqrtf(d2); nx=dx/d; nz=dz/d;
+        p->x+=nx*(rr-d); p->z+=nz*(rr-d);                                  /* out of the car */
+        vn=(c->vx-p->vx)*nx+(c->vz-p->vz)*nz;
+        if(vn>0.0f){
+            p->vx+=nx*vn*1.4f; p->vz+=nz*vn*1.4f; p->vy=1.5f+vn*0.10f; p->rest=0;
+            c->vx-=nx*vn*p->m*0.02f; c->vz-=nz*vn*p->m*0.02f;
+        }
+    }
+}
+
 static void fmDraw(void)
 {
     int g,m,k, base=cars[playerIdx].idx;
     for(g=0;g<FG_N;g++){
         if(g==FG_ATLAS){ glBindTexture(0,fmTexId); curTex=-2; }
         else useTex(g==FG_GRASS?(fmTrk?TX_SAND:TX_GRASS):(g==FG_FLAT?TX_WHITE:TX_TIRES));
-        for(m=-FM_WBACK;m<=FM_WFWD;m++){
+        for(m=-fmBackW();m<=perfWf[perfLevel];m++){
             int i=(base+m+npts)%npts;
             for(k=fmGS[g][i];k<fmGS[g][i+1];k++){
-                const FQ *q=&fq[fmOrd[k]];
-                if(fqB[fmOrd[k]] && fmBroken[fqB[fmOrd[k]]]) continue;            /* knocked down */
+                const FQ *q=&fq[fmOrd[k]]; const FProp *pr=0; int bid=fqB[fmOrd[k]];
+                if(!inView(q->tx>>12,q->tz>>12,12)) continue;                                           /* outside the picture */
+                if(bid && fmBroken[bid]){ int pi=fmPropIdx[bid]; if(!pi) continue; pr=&fp[pi-1]; }      /* knocked down: gone, or lying where it fell */
                 glPushMatrix();
-                mtxT(q->tx,q->ty,q->tz);
+                if(!pr) mtxT(q->tx,q->ty,q->tz);
+                else if(!pr->kind) mtxT(q->tx+pr->ox,q->ty+pr->oy,q->tz+pr->oz);
+                else { mtxT(pr->ipx,pr->ipy,pr->ipz); glRotateY(pr->phi); glRotateX(pr->ang); glRotateY(-pr->phi); mtxT(q->tx-pr->ipx,q->ty-pr->ipy,q->tz-pr->ipz); }
                 glBegin(QUADS_MODE);
                 glColor3b(q->r,q->g,q->b);
                 tv(q->u0,q->vb,q->v[0],q->v[1],q->v[2]);  tv(q->u1,q->vb,q->v[3],q->v[4],q->v[5]);
@@ -1140,10 +1261,11 @@ static void fmBreakCheck(Car *c)
                 if((tj==FT_FWOOD||tj==FT_FMET) && !fmBroken[id]){
                     float fo=fmFO(j), sg=sx?1.0f:-1.0f;
                     fmBroken[id]=1; got+=3;
-                    if(pieces<4){                                 /* two or three planks / mesh panels per section, at most 4 pieces per hit */
-                        int w=(tj==FT_FWOOD), q;
-                        for(q=0;q<2 && pieces<4;q++,pieces++)
-                            fmFly(roadX[j]+nrmX[j]*sg*fo,0.7f+rndf()*0.4f,roadZ[j]+nrmZ[j]*sg*fo,c,sx?1:-1,j,j,w?2800:2200,w?110:60,w?330:600,w?140:118,w?98:124,w?52:130);
+                    fmPropTilt(id,c,nrmZ[j],-nrmX[j]);            /* the section tips over (away from the car) and stays lying there */
+                    if(pieces<2){                                 /* ...and a couple of splinters fly off */
+                        int w=(tj==FT_FWOOD);
+                        fmFly(roadX[j]+nrmX[j]*sg*fo,0.7f+rndf()*0.4f,roadZ[j]+nrmZ[j]*sg*fo,c,sx?1:-1,j,j,w?2800:2200,w?110:60,w?330:600,w?140:118,w?98:124,w?52:130);
+                        pieces++;
                     }
                 }
             }
@@ -1157,15 +1279,12 @@ static void fmBreakCheck(Car *c)
         dx=c->x-fsX[k]; dz=c->z-fsZ[k]; rr=c->cr+fsR[k];
         if(dx*dx+dz*dz<rr*rr){
             fmBroken[fsId[k]]=1; got+=fsNit[k];
-            if(fsKind[k]==0)      fmFly(fsX[k],0.5f,fsZ[k],c,1,i,i,480,740,480,255,120,24);        /* cone */
-            else if(fsKind[k]==1) fmFly(fsX[k],1.0f,fsZ[k],c,1,i,i,1100,700,90,240,200,10);       /* sign board */
-            else if(fsKind[k]==3) {                                                                /* chain-link panel */
-                fmFly(fsX[k],1.2f,fsZ[k],c,1,i,i,2200,60,600,118,124,130);
-                fmFly(fsX[k]+1.0f,1.0f,fsZ[k]+1.0f,c,1,i,i,2800,110,330,118,124,130);
-            } else {                                                                               /* steel: pipes and girders come apart */
+            if(fsKind[k]==0)      fmPropThrow(fsId[k],k,c,1.0f,0.5f);                    /* cone: thrown, lies where it lands, can be hit again */
+            else if(fsKind[k]==1) fmPropThrow(fsId[k],k,c,2.5f,0.5f);                    /* sign board: heavier */
+            else {                                                                         /* panel / pipes / rack: tips over about its base and stays lying */
                 int q;
-                for(q=0;q<5;q++)
-                    fmFly(fsX[k]+(rndf()-0.5f)*4.0f,0.6f+rndf()*3.0f,fsZ[k]+(rndf()-0.5f)*4.0f,c,1,i,i,2200,60+q*40,600,(q&1)?196:84,(q&1)?164:82,(q&1)?60:76);
+                fmPropTilt(fsId[k],c,fsAx[k],fsAz[k]);
+                for(q=0;q<2;q++) fmFly(fsX[k]+(rndf()-0.5f)*3.0f,0.6f+rndf()*2.0f,fsZ[k]+(rndf()-0.5f)*3.0f,c,1,i,i,2200,60+q*40,600,(fsKind[k]==3)?118:196,(fsKind[k]==3)?124:164,(fsKind[k]==3)?130:60);
             }
         }
     }
@@ -1180,7 +1299,8 @@ static void fmBreakCheck(Car *c)
 
 static void fmCollide(Car *c)
 {
-    fmBreakCheck(c);
+    if(c->isPlayer || ((frameNo+(int)(c-cars))%3)==0) fmBreakCheck(c);      /* rivals only every 3rd frame */
+    fmPropsVsCar(c);
     int i=c->idx, sx;
     float d=(c->x-roadX[i])*nrmX[i]+(c->z-roadZ[i])*nrmZ[i];
     for(sx=0;sx<2;sx++){
@@ -1193,7 +1313,7 @@ static void fmCollide(Car *c)
         vn=c->vx*nx+c->vz*nz;
         if(vn>0.0f){
             c->vx-=1.3f*vn*nx; c->vz-=1.3f*vn*nz;
-            if(fmHard[sx][i]) tumbleHit(c,nx,nz,vn*1.3f,0.15f,5.0f);                 /* only solid walls / rock flip a car, a hill just stops it */
+            if(fmHard[sx][i]) tumbleHit(c,nx,nz,vn*1.3f,0.15f,WALL_FLIP);                 /* only solid walls / rock flip a car, a hill just stops it */
             dmg=(vn-4.0f)*(fmHard[sx][i]?0.30f:0.12f);
             if(dmg>0.0f){ hitSrc=SRC_WALL; hitFx(c,dmg,nx,nz); }
         }

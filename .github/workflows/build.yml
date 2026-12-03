@@ -34,25 +34,30 @@ jobs:
           sed -i 's|-lnds9|-lfilesystem -lfat -lnds9 -lm|' proj/Makefile
 
           rm -f proj/source/*
-          for f in main.c audio.h textures.h cars.h sounds.h images.h carimgs.h maps.h forestatlas.h mappics.h menuroom.h; do
-            if [ -f "source/$f" ] && [ -f "$f" ] && ! cmp -s "source/$f" "$f"; then
+
+          # Перевіряємо на дублікати між коренем та source/
+          for f in *.c *.h; do
+            [ -e "$f" ] || continue
+            if [ -f "source/$f" ] && ! cmp -s "source/$f" "$f"; then
               echo "ERROR: $f exists BOTH in source/ and in the repository root with DIFFERENT content."
-              echo "       Delete one of the two copies (the build used to take source/ silently, so an updated root file was ignored)."
-              exit 1
-            fi
-            if [ -f "source/$f" ]; then
-              cp "source/$f" proj/source/
-            elif [ -f "$f" ]; then
-              cp "$f" proj/source/
-            else
-              echo "ERROR: File $f not found in root or source/!"
               exit 1
             fi
           done
 
-          if [ -f forestmap.h ] || [ -f source/forestmap.h ]; then
-            echo "NOTE: forestmap.h is no longer used (renamed to maps.h) - you can delete it."
-          fi
+          # Копіюємо всі .c та .h файли (включно з drivers.h, skins.h, maps.h, menuroom.h тощо)
+          cp -f *.c *.h proj/source/ 2>/dev/null || true
+          cp -f source/*.c source/*.h proj/source/ 2>/dev/null || true
+
+          # Перевіряємо наявність обов'язкових нових заголовків
+          for req in main.c audio.h textures.h cars.h sounds.h images.h carimgs.h maps.h forestatlas.h mappics.h menuroom.h skins.h drivers.h; do
+            if [ ! -f "proj/source/$req" ]; then
+              echo "ERROR: Required file $req not found in root or source/!"
+              exit 1
+            fi
+          done
+
+          # Видаляємо застарілий forestmap.h, якщо він випадково скопіювався
+          rm -f proj/source/forestmap.h
 
           # Автофікс конфлікту імені fp в maps.h та переповнення engHi в audio.h
           sed -i 's/\bfp\[/fprops[/g' proj/source/maps.h proj/source/main.c
@@ -62,8 +67,7 @@ jobs:
           sed -i "s/BUILD 8/RUN ${GITHUB_RUN_NUMBER:-0}/" proj/source/main.c
 
           echo "=== FILES USED (sha1) ==="
-          ( cd proj/source && sha1sum main.c audio.h sounds.h cars.h maps.h )
-          grep -c "SFX_ENGINE_7" proj/source/sounds.h || true
+          ( cd proj/source && sha1sum main.c audio.h sounds.h cars.h maps.h skins.h drivers.h )
 
           echo "=== PREPARE NITROFS MUSIC ==="
           mkdir -p proj/nitrofiles/music

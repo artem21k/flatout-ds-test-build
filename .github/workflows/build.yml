@@ -44,11 +44,11 @@ jobs:
             fi
           done
 
-          # Копіюємо всі .c та .h файли (включно з drivers.h, skins.h, maps.h, menuroom.h тощо)
+          # Копіюємо всі .c та .h файли
           cp -f *.c *.h proj/source/ 2>/dev/null || true
           cp -f source/*.c source/*.h proj/source/ 2>/dev/null || true
 
-          # Перевіряємо наявність обов'язкових нових заголовків
+          # Перевіряємо наявність обов'язкових файлів
           for req in main.c audio.h textures.h cars.h sounds.h images.h carimgs.h maps.h forestatlas.h mappics.h menuroom.h skins.h drivers.h; do
             if [ ! -f "proj/source/$req" ]; then
               echo "ERROR: Required file $req not found in root or source/!"
@@ -59,9 +59,13 @@ jobs:
           # Видаляємо застарілий forestmap.h, якщо він випадково скопіювався
           rm -f proj/source/forestmap.h
 
+          # Автоматично виправляємо порядок оголошення texId у main.c
+          sed -i 's/static int texId\[TX_COUNT\], curTex=-1;//' proj/source/main.c
+          sed -i 's/static int slotId\[8\]/static int texId[TX_COUNT], curTex=-1;\nstatic int slotId[8]/' proj/source/main.c
+
           # Автофікс конфлікту імені fp в maps.h та переповнення engHi в audio.h
           sed -i 's/\bfp\[/fprops[/g' proj/source/maps.h proj/source/main.c
-          sed -i 's/unsigned char engHi\[8\]/u16 engHi[8]/' proj/source/audio.h
+          sed -i 's/unsigned char engHi\[/u16 engHi[/' proj/source/audio.h
 
           # Показуємо номер збірки в меню
           sed -i "s/BUILD 8/RUN ${GITHUB_RUN_NUMBER:-0}/" proj/source/main.c

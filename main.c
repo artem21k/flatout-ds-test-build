@@ -633,13 +633,12 @@ static void buildScenery(void)
 /* ================================== CARS =================================== */
 static signed char drvOf[MAXC];                                  /* which driver sits in car k (-1 = the player) */
 static void assignDrivers(void){ int k, r=0; for(k=0;k<MAXC;k++) drvOf[k]=(k<ncars && k!=playerIdx)?(signed char)(r++%DR_COUNT):(signed char)-1; }
-static int slotId[8]={0,1,2,3,4,5,6,7};                          /* which paint each of the 8 car texture slots holds right now (ids: 0..8 = standard paint of a model, 16+ = a driver's coat) */
+static int slotId[8]={-1,-1,-1,-1,-1,-1,-1,-1};                  /* which paint each of the 8 car texture slots holds right now (ids: 0..9 = standard paint of a model, 16+ = a driver's coat; -1 = whatever was loaded at start) */
 static const unsigned short *skinPtr(int id)
 {
     if(id>=16) return skinData[id-16];
-    if(id<8) return texDefs[TX_CAR0+id].data;
-    if(id==8) return skinData[SK_RK_STOCK];                      /* model 8 = Road King */
-    return skinData[SK_SUNRAY_STOCK];                            /* model 9 = Sunray */
+    if(id<NCARDEF && skinBase[id]>=0) return skinData[(int)skinBase[id]];      /* standard paint with the new noses and tails */
+    return texDefs[TX_CAR0+(id&7)].data;                                      /* Truck and Flatmobile: the original atlas */
 }
 /* puts a paint into a car texture slot.  The slot's texture is overwritten in place (banks to LCD for a moment, like glTexImage2D does) */
 static void skinSetSlot(int slot,int id)

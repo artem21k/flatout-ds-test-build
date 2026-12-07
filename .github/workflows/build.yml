@@ -26,7 +26,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare and validate game sources (Car Pack V4)
+      - name: Prepare and validate game sources (Car Pack V6)
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/flatout-src"
@@ -37,7 +37,7 @@ jobs:
           dst = pathlib.Path(os.environ['GAME_SRC'])
           required = ('main.c','audio.h','textures.h','cars.h','sounds.h',
                       'images.h','carimgs.h','maps.h','forestatlas.h',
-                      'mappics.h','menuroom.h','skins.h','drivers.h')
+                      'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h')
           for folder in (root, root/'source'):
               for pattern in ('*.c','*.h'):
                   for p in sorted(folder.glob(pattern)):
@@ -54,20 +54,24 @@ jobs:
               return (dst/name).read_text(encoding='utf-8')
           def write(name, data):
               (dst/name).write_text(data, encoding='utf-8')
-          # The V4 ZIP provides three replacement headers and install.py in the repo root.
+          # The V6 ZIP provides four replacement headers and install.py in the repo root.
           # Old main.c/driver/audio files are accepted; repair them only in staging.
           patch = root/'install.py'
           if not patch.is_file():
-              sys.exit('ERROR: V4 install.py missing. Upload all files from the V4 ZIP.')
+              sys.exit('ERROR: V6 install.py missing. Upload all files from the V6 ZIP.')
           subprocess.run([sys.executable, str(patch), str(dst), '--check', '--staged'], check=True)
           subprocess.run([sys.executable, str(patch), str(dst), '--staged'], check=True)
           cars, skins, imgs, main, drivers, audio = map(read, ('cars.h','skins.h','carimgs.h','main.c','drivers.h','audio.h'))
           def require(pattern, source, label):
               if not re.search(pattern, source, re.M):
-                  sys.exit(f'ERROR: Missing or mismatched V4 data: {label}. Use the V4 headers and workflow together.')
+                  sys.exit(f'ERROR: Missing or mismatched V6 data: {label}. Use the V6 headers and workflow together.')
           require(r'^\s*#define\s+NCARDEF\s+21\b', cars, '21 CarDef entries')
           require(r'^\s*#define\s+NCARPLAY\s+20\b', cars, '20 garage entries')
           require(r'\bSK_COUNT\s*=\s*39\b', skins, '39 skins')
+          require(r'^#define ENGINE_ATLAS_BYTES 2048\b', skins, 'V6 engine atlas')
+          require(r'\bGL_RGB16\b', main, 'paletted engine texture')
+          require(r'\bglColorTableEXT\(0,0,16,0,0,engineAtlasPal\)', main, 'engine palette upload')
+          require(r'\bdrawCarInterior\(c,d,P,C,S,f100,lod\)', main, 'V6 interior render pass')
           require(r'\bimgCarBig\s*\[21\]\s*\[6784\]', imgs, 'large garage images')
           require(r'\bimgCarSmall\s*\[21\]\s*\[1728\]', imgs, 'small garage images')
           require(r'\bskinData\s*\[\s*id\s*-\s*64\s*\]', main, 'separate driver skin ID range')
@@ -98,9 +102,9 @@ jobs:
           write('main.c', main)
           write('maps.h', maps)
           write('audio.h', audio)
-          print('V4 source preflight passed: 21 models, 20 selectable, 39 skins.')
+          print('V6 source preflight passed: 21 models, 20 selectable, 39 skins.')
           PY
-          sha256sum "$GAME_SRC"/{main.c,cars.h,skins.h,carimgs.h,drivers.h,audio.h}
+          sha256sum "$GAME_SRC"/{main.c,cars.h,skins.h,carimgs.h,drivers.h,audio.h,carinterior.h}
 
       - name: Prepare devkitPro ARM9 project
         run: |

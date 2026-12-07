@@ -4,6 +4,7 @@ No dependencies beyond Python 3. Backups and exact-pattern checks before any fil
 """
 import argparse, pathlib, re, shutil, sys
 from desert_patch import apply_desert
+from menu_patch import apply_v10
 P=pathlib.Path(__file__).resolve().parent
 parser=argparse.ArgumentParser();parser.add_argument('repo',nargs='?',default='.');parser.add_argument('--check',action='store_true');parser.add_argument('--staged',action='store_true');a=parser.parse_args();R=pathlib.Path(a.repo).resolve()
 def read(n):return (R/n).read_text(encoding='utf-8')
@@ -17,7 +18,7 @@ try:
  # New base models and custom skins must not overlap. Keep 8 VRAM texture slots.
  m=once(m,'if(id>=16) return skinData[id-16];','if(id>=64 && id-64<SK_COUNT) return skinData[id-64];','skinPtr custom IDs')
  m=once(m,'?16+dv->skin[m3]:c->model','?64+dv->skin[m3]:c->model','initCar skin IDs')
- m=once(m,'{ 30.0f,36.0f,52.0f,58.0f,70.0f,64.0f,38.0f,100.0f,73.0f,69.0f }','{ 30.0f,36.0f,52.0f,58.0f,70.0f,64.0f,38.0f,100.0f,73.0f,69.0f,36.0f,30.0f,58.0f,36.0f,69.0f,69.0f,58.0f,58.0f,36.0f,36.0f,69.0f }','carVmax')
+ if '/* V10_MENU_STATS */' not in m: m=once(m,'{ 30.0f,36.0f,52.0f,58.0f,70.0f,64.0f,38.0f,100.0f,73.0f,69.0f }','{ 30.0f,36.0f,52.0f,58.0f,70.0f,64.0f,38.0f,100.0f,73.0f,69.0f,36.0f,30.0f,58.0f,36.0f,69.0f,69.0f,58.0f,58.0f,36.0f,36.0f,69.0f }','carVmax')
  m=once(m,'{ 1.0f,1.0f,1.0f,1.0f,1.0f,1.0f,1.0f,1.0f,1.3f,1.0f }','{ 1.0f,1.0f,1.0f,1.0f,1.0f,1.0f,1.0f,1.0f,1.3f,1.0f,1.0f,1.0f,1.0f,1.0f,1.0f,1.0f,1.0f,1.0f,1.0f,1.0f,1.0f }','modelHit')
  # Only Vexter XS is reserved; all other cars selectable. Keep garage indicator on-screen.
  for old,new,n in [('(carSel+i+NCARDEF)%NCARDEF','(carSel+i+NCARPLAY)%NCARPLAY',1),('(carSel+NCARDEF-1)%NCARDEF','(carSel+NCARPLAY-1)%NCARPLAY',2),('(carSel+1)%NCARDEF','(carSel+1)%NCARPLAY',2)]:
@@ -64,14 +65,15 @@ try:
   m=m[:start]+'#include "carinterior.h"\n\n'+m[end:]
  m=once(m,'    if(c->gone&DP_HOOD){ useTex(TX_ENGINE); glBegin(QUADS_MODE); bayQuads(c,d,P,C,S,f100,0); glEnd(); }\n    if(!hoodOnly && (c->gone&(DP_TRUNK|DP_DOORL|DP_DOORR))){ useTex(TX_BLACK); glBegin(QUADS_MODE); bayQuads(c,d,P,C,S,f100,1); glEnd(); }','    if((c->gone&(DP_HOOD|DP_TRUNK|DP_DOORL|DP_DOORR)) && (!hoodOnly || (c->gone&DP_HOOD))){\n        useTex(TX_ENGINE);\n        glBegin(QUADS_MODE); drawCarInterior(c,d,P,C,S,f100,lod); glEnd();\n    }','interior draw pass')
  m=apply_desert(m)
+ m=apply_v10(m)
  outputs={'main.c':m,'drivers.h':d,'audio.h':au}
  if not a.staged:
-  for n in ('cars.h','skins.h','carimgs.h','carinterior.h','desertdata.h','deserttown.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
+  for n in ('cars.h','track_menu_art.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
  if a.check:print('All source patterns matched; no files written.');sys.exit(0)
  if not a.staged:
-  backup=R/'before_v9';backup.mkdir(exist_ok=False)
+  backup=R/'before_v10';backup.mkdir(exist_ok=False)
   for n in outputs:
    if (R/n).exists():shutil.copy2(R/n,backup/n)
  for n,v in outputs.items():(R/n).write_text(v,encoding='utf-8')
- print('V9 applied: 21 cars, V7 bodies, engine atlas, Desert Town branches, ramps, air nitro.')
+ print('V10 applied: stats, track selection and best-lap timing; V9 systems preserved.')
 except (OSError,RuntimeError) as e:print('ERROR:',e,file=sys.stderr);sys.exit(1)

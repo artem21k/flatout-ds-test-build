@@ -1,34 +1,31 @@
-FLATOUT DS V9 — DESERT TOWN / AIR NITRO UPDATE
+FlatOut DS V10 — stats and track menu (incremental update for V9)
 
-INSTALLATION (from V8): upload these five files, replacing the existing versions:
-  desertdata.h
-  deserttown.h
-  desert_patch.py
+Upload these six files to the ROOT of the existing V9 repo, keeping the workflow path:
+  cars.h
+  track_menu_art.h
   install.py
+  menu_patch.py
+  desert_patch.py
   .github/workflows/build.yml
-Then run Build NDS in GitHub Actions. The four V7 car headers are included unchanged
-for a full installation if necessary. The workflow stages the sources and applies the
-patch automatically; do not manually apply the patch to the GitHub main.c unless needed.
+Do not replace the remaining V9 headers, music or the original main.c manually.
+GitHub Actions applies the patches in a temporary staging folder and compiles main.c only.
 
-Changes:
-- Descending start, banked left turn, lower canyon and subsequent climb. Continuous
-  multi-band cliff ribbons on both sides of the canyon; wide shoulders follow elevation.
-- Two main junctions: separate right dirt road; separate left warehouse road and raised
-  left warehouse route, with the main road on the right. All paths share lap progress.
-- Optional ramps: town entrance with truck, elevated warehouse route, final ramp.
-- Higher shops and warehouses; fewer buildings immediately at town entrance.
-- Gas station canopy and pumps, three breakable billboards, fences, cardboard boxes
-  (only 1% velocity reduction), five parked cars (push up to 2.5 m, 14% velocity reduction).
-- Airborne nitro applies to all tracks: 60 physics ticks before reward, 30 points per
-  simulated second thereafter; landing resets the delay, maximum 100. Constants
-  AIR_NITRO_DELAY and AIR_NITRO_PER_SEC in desert_patch.py are tunable.
-- No new VRAM texture slot. V7 car bodies, paint and interior system unchanged.
+20 of the 21 existing models have updated ratings based on the supplied reference.
+Venom keeps its previous provisional ratings. CTR and Crusader ratings are in car_stats.csv
+but those models are not added. Shaker is skipped. Vexter XS remains reserved as in V9.
+Splitter is now FWD as shown in the reference. Sunray's AWD label is respected by the drivetrain.
+Race speed caps are approximate gameplay values: 27 + 4.3 * rating (world units/s),
+with existing separate caps for Truck (38), Flatmobile (100) and Venom (36).
+Nominal displayed km/h = cap * 5; actual speed depends on physics and AI modifiers.
+Engine acceleration coefficient multiplied by 0.90, not the displayed rating.
 
-TESTING: see validation.txt. Host tests use renderer API stubs and geometry/collision
-checks; the screenshots use the actual emitted V9 vertices with approximate PC textures.
-ARM9 compilation, emulator gameplay, air-time in an actual race and real DS FPS have
-not been verified. Heights, placement and branch shapes are approximate from the
-recorded video and overhead map, not exact original world coordinates. AI remains on
-main racing line (player can choose alternatives). Parked car motion is deliberately
-limited. Gas station collision is a simplified bounding box. Map culling may still
-cause distant scenery to appear/disappear; nearby cliff faces share endpoints.
+Race menu: Forest -> Harvest -> Desert Town. A opens details, A again selects the track.
+Y opens/closes the same four existing settings (bots, AI, laps, test drive).
+B returns to previous page. Touch thumbnails select tracks; touch same track/details panel confirms.
+Best lap records are per track, in RAM for the current session (not written to SD).
+The first start-line crossing starts the timer. A complete lap must pass all 3 sectors.
+Manual/automatic reset and reverse crossing invalidate the attempt.
+
+Validation: all 15 new text anchors found once in GitHub main.c; isolated C host tests
+for menu layout, car header and lap timer passed with UBSan; YAML/Bash/Python syntax checked.
+Geometry, texture/skin IDs, maps and V9 systems are retained. No full devkitARM build or DS test.

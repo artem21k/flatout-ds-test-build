@@ -1,31 +1,16 @@
-FLATOUT DS — CAR PACK V3
+FlatOut DS V4 — rollback + compatibility hotfix
 
-ЩО ГОТОВО
-21 CarDef: 20 автомобілів відтворені за наданими оригіналами (19 GLB + Road King OBJ), Flatmobile збережений із попередньої версії гри, оскільки його оригіналу немає. Vexter XS зарезервований: його модель/текстура/звук готові, але він не показується в гаражі (NCARPLAY=20). Усі інші 20 машин доступні в гаражі.
+Upload these five files to the existing repository, keeping their paths:
+  cars.h
+  skins.h
+  carimgs.h
+  install.py
+  .github/workflows/build.yml
 
-Моделі реконструйовані під наявний шестикільцевий формат Station (це не прямий імпорт високополігональних сіток). Є 3 рівні LOD. Колісні арки і пропорції визначалися за поперечними перерізами вихідних моделей; додаткові деталі спрощено. GLB — для перегляду/редагування, у ROM використовуються cars.h і skins.h, а не GLB. GLB має закрите днище для перегляду; у DS додатково закрито днище Truck, інші кузови використовують звичайний рендерер.
+Keep the existing main.c, audio.h, drivers.h and all other files. Do not run the old V3 installer. The new workflow applies install.py to temporary build sources automatically. The older workflow alone does not apply these repairs. If you have both root and source/ copies, remove outdated duplicates.
 
-Старі розфарбування кузовів і наявні варіанти гонщиків переважно збережено, UV підлаштовано під нову форму; передні/задні деталі перенесено приблизною проєкцією з референсів. Для Bullet GT передня/задня панелі взяті з референсу зі схожим синьо-чорним стилем. Truck має відновлений темний стиль, а не побітову копію старого атласа з textures.h. Нові автомобілі використовують розфарбування з наданих моделей. Road King: додані задній бампер та дві вихлопні насадки, збережено жовто-чорний і окремий біло-червоний стиль Саллі. Bullet і Bullet GT отримують окремі сітки й окремі атласи; їхній V-подібний перед реалізується зміною рендерера. Truck має закритий кузов, баки та вихлопні труби; не додавав повний салон.
+Rollback: original CarDef and garage images for Roamer, Nevada, Canyon and Truck; original paint arrays for the three pickups and original Truck atlas via textures.h. All other V3 model definitions and paint arrays unchanged.
 
-УСТАНОВКА — ВАЖЛИВО
-Не замінюй лише cars.h і skins.h! Потрібна також адаптація main.c, drivers.h, audio.h та carimgs.h. Інакше нові індекси можуть виходити за межі старих масивів.
-1. Завантаж локальну копію актуального репозиторію (Code > Download ZIP або git clone), розпакуй.
-2. Розпакуй цей архів окремо. Запусти INSTALL.bat і введи шлях до папки репозиторію, де лежать main.c та cars.h. Потрібен Python 3. Якщо зручніше з консолі: python install.py "C:\path\flatout-ds-test-build".
-3. Інсталятор перевіряє очікувані фрагменти актуального коду до запису і створює папку before_cars_v3 зі старими файлами. Якщо код не збігається, він припиняє роботу. --check перевіряє без запису.
-4. Завантаж у репозиторій шість оновлених файлів: main.c, cars.h, skins.h, carimgs.h, drivers.h, audio.h. Папку before_cars_v3 у Git додавати не треба. Запусти наявний Build NDS workflow. Самі моделі GLB та PNG не потрібно додавати до ROM.
+Fix: 21 explicit speed/hit/audio entries, nonoverlapping skin IDs, safe garage wrap and indicator positioning, V3 rival car assignments, 8 VRAM car texture slots. No physics redesign or acceleration tuning. Vexter XS stays reserved. The new maximum speed values are the same provisional values as in the V3 installer.
 
-ГОНЩИКИ (дербі / гоночний / стріт)
-Саллі: Roamer / Nevada (тимчасово) / Road King
-Френк: Blaster XL / Nevada / Canyon (тимчасово)
-Джек: Banger / Insetta (тимчасово) / Sunray
-Софія: Chili / Insetta (тимчасово) / Canyon
-Рей: Malice / Bullet (тимчасово замість Ventura) / Bullet GT (тимчасово)
-Джейсон: Malice (тимчасово) / Bullet / Bullet GT (тимчасово)
-Кеті: Malice (тимчасово) / Lancea / Chili Pepper
-CTR Sport не підміняє CTR; Vexter XS поки не виставляється в гаражі. Не змінював характер, агресивність, ризик та інші налаштування ШІ. Для нових машин застосовано тимчасові характеристики на базі близьких наявних автомобілів; Bullet належить гоночному класу та має нижчу базову максимальну швидкість за Bullet GT. Загальний баланс/прискорення не переробляв, оскільки користувач планує надіслати окремі стати. Зміна розташування осей змінює розрахункову колісну базу. Старий алгоритм AI підтягує швидкість суперника до 95% швидкості машини гравця; залишив його без змін.
-
-ПОЛІГОНИ І ПАМ'ЯТЬ
-polygon_budget.csv: кількість чотирикутників кузова, додаткових деталей і повних коліс при кожному LOD. Це оцінка команд рендерера без траси, тіней і проходів пошкоджень. У більшості нових моделей кузов 130–173 quad на LOD0; Road King 200. Flatmobile не перероблено. На LOD2 більшість нових кузовів мають 36–41 quad. Кількість трикутників GLB більша, бо GLB має окремі трикутники і закрите днище. Збережено 8 текстурних слотів VRAM, а не додано 21 одночасний слот. Збільшені статичні масиви текстур та іконок у RAM: приблизно 0.37 MiB додатково проти 10-модельної версії.
-
-ПЕРЕВІРКА
-header_test.txt: GCC C11 перевірив синтаксис трьох заголовків та розміри масивів, унікальні ID шкірок, межі перерізів/осей/деталей і кількість іконок. install.py пройшов перевірку синтаксису Python. У GitHub main.c, drivers.h, audio.h, cars.h перевірено всі 23 фрагменти для інсталяції. Перевірено читання GLB. НЕ збирав повний ROM devkitARM і НЕ запускав на DS: в середовищі немає потрібного SDK/пристрою. Точний вигляд текстур і FPS у грі треба підтвердити на залізі. Відновлення форми є автоматизованим low-poly наближенням оригіналу; потрібна візуальна перевірка, особливо панелей фар/задньої частини. GitHub не змінював.
+Checks: all 20 expected source patterns matched GitHub main.c, drivers.h and audio.h as inspected; C host test of all headers; repeated patch on representative fixture; YAML, Bash and embedded Python syntax validated. Full devkitARM build and physical DS test not performed.

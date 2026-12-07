@@ -1,3 +1,7 @@
+FLATOUT DS — V7 SUNRAY & CHILI PEPPER
+
+V7 changes: Sunray hand-fitted to supplied original GLB, new blue/orange #81 and yellow/black #70 atlases, new garage icons. Chili Pepper: removed 3 detached black wing boxes; kept red roof wing in body. All other models, paints and V6 engine/interior code unchanged.
+
 FLATOUT DS — V6 ENGINE & INTERIOR PACK
 
 INSTALLATION

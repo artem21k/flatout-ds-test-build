@@ -7,7 +7,7 @@
  6 TRUCK            hood-only damage passes=15/7/2, all-part max=45/20/8
  7 FLATMOBILE       hood-only damage passes=15/9/2, all-part max=34/19/6
  8 ROAD KING        hood-only damage passes=11/11/3, all-part max=39/34/11
- 9 SUNRAY           hood-only damage passes=9/9/3, all-part max=35/26/13
+ 9 SUNRAY           hood-only damage passes=13/13/3, all-part max=36/36/11
 10 BANGER           hood-only damage passes=11/11/3, all-part max=31/23/11
 11 BLASTER XL       hood-only damage passes=11/9/4, all-part max=32/24/10
 12 BULLET           hood-only damage passes=13/9/4, all-part max=32/23/10
@@ -23,3 +23,5 @@
 Installer repeat-application on source-anchor fixture: passed.
 YAML/Bash/embedded Python: passed.
 Full ARM9 ROM build and DS runtime: not tested.
+
+V7: only car records 9 and 14 and the two Sunray skins changed; V6 interior, installer and workflow identical. Sunray nose/tail UV within atlas cells. Preview generated from reconstructed geometry, not DS hardware.

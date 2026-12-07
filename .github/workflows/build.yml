@@ -9,6 +9,7 @@ on:
       - '**.h'
       - 'install.py'
       - 'desert_patch.py'
+      - 'menu_patch.py'
       - 'nitrofiles/**'
       - 'music/**'
 
@@ -27,7 +28,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare and validate game sources (V9 Desert Town)
+      - name: Prepare and validate game sources (V10 stats and menus)
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/flatout-src"
@@ -39,7 +40,7 @@ jobs:
           dst = pathlib.Path(os.environ['GAME_SRC'])
           required = ('main.c','audio.h','textures.h','cars.h','sounds.h',
                       'images.h','carimgs.h','maps.h','forestatlas.h',
-                      'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h','desertdata.h','deserttown.h')
+                      'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h','desertdata.h','deserttown.h','track_menu_art.h')
           for folder in (root, root/'source'):
               for pattern in ('*.c','*.h'):
                   for p in sorted(folder.glob(pattern)):
@@ -64,6 +65,8 @@ jobs:
           patch = root/'install.py'
           if not (root/'desert_patch.py').is_file():
               sys.exit('ERROR: desert_patch.py missing. Upload the V9 ZIP files.')
+          if not (root/'menu_patch.py').is_file():
+              sys.exit('ERROR: menu_patch.py missing. Upload the V10 update files.')
           if not patch.is_file():
               sys.exit('ERROR: V9 install.py missing. Upload all files from the V9 ZIP.')
           subprocess.run([sys.executable, str(patch), str(dst), '--check', '--staged'], check=True)
@@ -91,6 +94,9 @@ jobs:
           require(r'\bdtCollide\(&cars\[i\]\)', main, 'Desert Town collisions')
           require(r'\bDESERT TOWN\b', main, 'Desert Town title')
           require(r'\bDT_V9_PATCH\b', main, 'V9 map patch')
+          require(r'\bV10_MENU_STATS\b', main, 'V10 stats and menu patch')
+          require(r'\bv10HudTrack\(\)', main, 'V10 track menu')
+          require(r'\bv10LapCross\(', main, 'V10 best lap timing')
           require(r'\bdtLaneDistance2\(best,c->x,c->z\)', main, 'branch-aware road distance')
           require(r'\bairNitroStep\(c\)', main, 'airborne nitro')
           require(r'\bdtRampLip\(i,c->x,c->z\)', main, 'optional ramp launch')
@@ -117,7 +123,7 @@ jobs:
           write('main.c', main)
           write('maps.h', maps)
           write('audio.h', audio)
-          print('V9 source preflight passed: Desert Town, 21 models, 20 selectable, 39 skins.')
+          print('V10 source preflight passed: Desert Town, 21 models, 20 selectable, 39 skins, new track menu.')
           PY
           sha256sum "$GAME_SRC"/{main.c,cars.h,skins.h,carimgs.h,drivers.h,audio.h,carinterior.h,desertdata.h,deserttown.h}
 

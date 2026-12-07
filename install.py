@@ -55,5 +55,5 @@ try:
   backup=R/'before_cars_v4';backup.mkdir(exist_ok=False)
   for n in outputs:shutil.copy2(R/n,backup/n)
  for n,v in outputs.items():(R/n).write_text(v,encoding='utf-8')
- print('V4 compatibility fixes applied: 21 cars; 20 selectable; positive speeds; separate skin IDs.')
+ print('V5 compatibility fixes applied: 21 cars; 20 selectable; positive speeds; separate skin IDs.')
 except (OSError,RuntimeError) as e:print('ERROR:',e,file=sys.stderr);sys.exit(1)

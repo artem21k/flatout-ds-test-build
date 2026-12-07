@@ -47,13 +47,29 @@ try:
  au=once(au,'static const unsigned char engHi[10]={235,250,245,280,265,240,205,285,268,276};','static const u16 engHi[NCARDEF]={235,250,245,280,265,240,205,285,268,276,250,235,265,250,276,276,280,280,250,250,276};\nstatic const unsigned char engModel[NCARDEF]={0,1,2,3,4,5,6,7,4,3,1,0,4,1,3,3,3,3,1,1,3};','engine tables')
  au=once(au,'((p->model==8)?4:((p->model==9)?3:p->model))','engModel[p->model]','race engine mapping')
  au=once(au,'((model==8)?4:((model==9)?3:model))','engModel[model]','garage engine mapping')
+ # V6: separate 21 engine pictures, shared paletted texture, filled damage openings.
+ # Keep the old engine texture's 2048-byte VRAM allocation; only a 32-byte palette is new.
+ m=once(m,'    vramSetBankB(VRAM_B_TEXTURE);\n    for(i=0;i<TX_COUNT;i++){','    vramSetBankB(VRAM_B_TEXTURE);\n    vramSetBankE(VRAM_E_TEX_PALETTE); /* V6 shared engine palette */\n    for(i=0;i<TX_COUNT;i++){','engine atlas palette bank')
+ m=once(m,'        glTexImage2D(0,0,GL_RGBA,szlog(texDefs[i].w),szlog(texDefs[i].h),0,\n                     TEXGEN_TEXCOORD|GL_TEXTURE_WRAP_S|GL_TEXTURE_WRAP_T,texDefs[i].data);','        if(i==TX_ENGINE){\n            glTexImage2D(0,0,GL_RGB16,szlog(ENGINE_ATLAS_W),szlog(ENGINE_ATLAS_H),0,\n                         TEXGEN_TEXCOORD,engineAtlas4);\n            glColorTableEXT(0,0,16,0,0,engineAtlasPal);\n        } else {\n            glTexImage2D(0,0,GL_RGBA,szlog(texDefs[i].w),szlog(texDefs[i].h),0,\n                         TEXGEN_TEXCOORD|GL_TEXTURE_WRAP_S|GL_TEXTURE_WRAP_T,texDefs[i].data);\n        }','engine atlas texture load')
+ # Keep exact detach boundaries at every LOD, so the deck and missing body share edges.
+ station_anchor='static void bodyQuads(const Car *c,const CarDef *d,int (*P)[NRING][2][3],int C,int S,int tr,int tg,int tb,int ov,int lod)'
+ station_helper='/* V6: preserve damage boundaries when reducing model detail. */\nstatic inline int carDamageStation(const Car *c,const CarDef *d,int i,int need)\n{\n    int mask=c->gone&(DP_HOOD|DP_TRUNK|DP_DOORL|DP_DOORR);\n    if(d->st[i].lod>=need) return 1;\n    if(!mask) return 0;\n    if(i==0 || i==d->nst-1) return 1;\n    if((mask&DP_HOOD) && (i==d->hoodA || i==d->hoodB)) return 1;\n    if((mask&DP_TRUNK) && (i==d->trunkA || i==d->trunkB)) return 1;\n    if((mask&(DP_DOORL|DP_DOORR)) && (i==d->doorA || i==d->doorB)) return 1;\n    return 0;\n}\n'
+ m=once(m,station_anchor,station_helper+station_anchor,'damage LOD boundary helper')
+ m=once(m,'        if(d->st[i].lod<need) continue;','        if(!carDamageStation(c,d,i,need)) continue;','damage LOD station filter')
+ m=once(m,'                    if(gl){ if(!ov) glColor3b(tr*82/100,tg*82/100,tb*82/100); }','                    if(goneT && !bed) continue; /* V6: also remove misflagged glass on the hood */\n                    if(gl){ if(!ov) glColor3b(tr*82/100,tg*82/100,tb*82/100); }','detachable hood upper edge')
+ if '#include "carinterior.h"' not in m:
+  start=m.find('static void bayQuads('); end=m.find('static void drawCarBody(',start)
+  if start<0 or end<=start:raise RuntimeError('V6: original bayQuads block not found')
+  m=m[:start]+'#include "carinterior.h"\n\n'+m[end:]
+ m=once(m,'    if(c->gone&DP_HOOD){ useTex(TX_ENGINE); glBegin(QUADS_MODE); bayQuads(c,d,P,C,S,f100,0); glEnd(); }\n    if(!hoodOnly && (c->gone&(DP_TRUNK|DP_DOORL|DP_DOORR))){ useTex(TX_BLACK); glBegin(QUADS_MODE); bayQuads(c,d,P,C,S,f100,1); glEnd(); }','    if((c->gone&(DP_HOOD|DP_TRUNK|DP_DOORL|DP_DOORR)) && (!hoodOnly || (c->gone&DP_HOOD))){\n        useTex(TX_ENGINE);\n        glBegin(QUADS_MODE); drawCarInterior(c,d,P,C,S,f100,lod); glEnd();\n    }','interior draw pass')
  outputs={'main.c':m,'drivers.h':d,'audio.h':au}
  if not a.staged:
-  for n in ('cars.h','skins.h','carimgs.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
+  for n in ('cars.h','skins.h','carimgs.h','carinterior.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
  if a.check:print('All source patterns matched; no files written.');sys.exit(0)
  if not a.staged:
-  backup=R/'before_cars_v4';backup.mkdir(exist_ok=False)
-  for n in outputs:shutil.copy2(R/n,backup/n)
+  backup=R/'before_cars_v6';backup.mkdir(exist_ok=False)
+  for n in outputs:
+   if (R/n).exists():shutil.copy2(R/n,backup/n)
  for n,v in outputs.items():(R/n).write_text(v,encoding='utf-8')
- print('V5 compatibility fixes applied: 21 cars; 20 selectable; positive speeds; separate skin IDs.')
+ print('V6 applied: 21 cars, separate skin IDs, unique engine atlas, filled damage panels.')
 except (OSError,RuntimeError) as e:print('ERROR:',e,file=sys.stderr);sys.exit(1)

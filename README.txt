@@ -1,18 +1,37 @@
-FlatOut DS V5 — Road King complete body and paint redesign
+FLATOUT DS — V6 ENGINE & INTERIOR PACK
 
-Upload these five files to the existing repository, keeping their paths:
+INSTALLATION
+Upload these six files into the repository, replacing previous copies:
   cars.h
   skins.h
   carimgs.h
+  carinterior.h (new)
   install.py
-  .github/workflows/build.yml
+  .github/workflows/build.yml (replace the existing workflow)
+Run Actions -> Build NDS. The workflow stages the sources and applies install.py.
+The older main.c, drivers.h and audio.h in the repository are accepted by the installer.
+Do not use the old build.yml, as it will not activate the new rendering code.
+Preview PNGs and validation.txt are informational and need not be uploaded.
 
-Keep the existing main.c, audio.h, drivers.h and all other files. Do not run the old V3 installer. The new workflow applies install.py to temporary build sources automatically. The older workflow alone does not apply these repairs. If you have both root and source/ copies, remove outdated duplicates.
+V6 CHANGES
+- 21 distinct stylized engine bay images, one per CarDef ID; three interior material tiles.
+- One 64x64 16-colour atlas, replacing the existing 32x32 direct-colour engine texture.
+  The pixel data occupies the same 2048 bytes of texture VRAM A/B. One 32-byte
+  palette uses bank E. No additional per-car texture slots or dynamic uploads.
+- Engine/boot/door inserts follow the same deformed model stations and LOD as the
+  removed outer panels. Opaque backing, floors and bulkheads block see-through gaps.
+- No interior geometry is drawn for undamaged cars. Distant LOD omits redundant floors.
+- Corrected 9 previously tiny hood-detachment ranges; the outer mesh and paint
+  of all cars are unchanged from V5. The V5 Road King and restored pickups/truck remain.
+- V5 compatibility fixes for garage, skins, driver cars, audio and speeds remain.
+- Images are intentionally simplified 16x10 pixel illustrations, not exact OEM engines.
 
-Rollback: original CarDef and garage images for Roamer, Nevada, Canyon and Truck; original paint arrays for the three pickups and original Truck atlas via textures.h. Other models and paints remain unchanged from V4. Road King: new reference-fitted 17-station body, full front fascia, twin grille, paired headlights and rear lights, integrated tail lip, mirrors, exhaust outlets, two newly mapped DS-style liveries, garage icons. The old V4 corrections remain included.
-
-Fix: 21 explicit speed/hit/audio entries, nonoverlapping skin IDs, safe garage wrap and indicator positioning, V3 rival car assignments, 8 VRAM car texture slots. No physics redesign or acceleration tuning. Vexter XS stays reserved. The new maximum speed values are the same provisional values as in the V3 installer.
-
-Checks: all 20 expected source patterns matched GitHub main.c, drivers.h and audio.h as inspected; C host test of all headers; repeated patch on representative fixture; YAML, Bash and embedded Python syntax validated. Full devkitARM build and physical DS test not performed.
-
-Road King preview is a software rendering of the exported geometry, not a Nintendo DS screenshot. Wheel appearance in-game uses the original wheel renderer.
+VALIDATION
+Host C test exercised all 21 cars, 3 LODs, 16 damage combinations and both camera
+modes (2016 cases). Tested tile mapping, UV bounds, vertex ranges, no undamaged
+interior polygons, and all hood-damage combinations. Installer repeated successfully
+on a source-anchor fixture. Relevant V6 anchors confirmed in the current GitHub main.c.
+YAML, embedded Python and Bash syntax checked. Full devkitARM/libnds compilation,
+VRAM allocation and visual behavior on the actual Nintendo DS are not yet tested.
+See validation.txt for per-car counts; these are interior quads before accounting
+for the outer body quads that disappear when parts detach.

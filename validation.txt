@@ -1,0 +1,25 @@
+ 0 ROAMER           hood-only damage passes=15/9/2, all-part max=21/12/4
+ 1 MALICE           hood-only damage passes=13/9/4, all-part max=36/26/12
+ 2 NEVADA           hood-only damage passes=15/9/2, all-part max=24/12/4
+ 3 INSETTA          hood-only damage passes=9/9/4, all-part max=36/24/12
+ 4 BULLET GT        hood-only damage passes=11/9/3, all-part max=34/27/11
+ 5 CANYON           hood-only damage passes=15/9/2, all-part max=21/12/4
+ 6 TRUCK            hood-only damage passes=15/7/2, all-part max=45/20/8
+ 7 FLATMOBILE       hood-only damage passes=15/9/2, all-part max=34/19/6
+ 8 ROAD KING        hood-only damage passes=11/11/3, all-part max=39/34/11
+ 9 SUNRAY           hood-only damage passes=9/9/3, all-part max=35/26/13
+10 BANGER           hood-only damage passes=11/11/3, all-part max=31/23/11
+11 BLASTER XL       hood-only damage passes=11/9/4, all-part max=32/24/10
+12 BULLET           hood-only damage passes=13/9/4, all-part max=32/23/10
+13 CHILI            hood-only damage passes=9/9/3, all-part max=33/24/11
+14 CHILI PEPPER     hood-only damage passes=9/9/4, all-part max=33/24/12
+15 CTR SPORT        hood-only damage passes=9/9/3, all-part max=33/27/13
+16 INSETTA SPORT    hood-only damage passes=9/9/3, all-part max=35/26/12
+17 LANCEA           hood-only damage passes=11/9/3, all-part max=32/24/11
+18 SPLITTER         hood-only damage passes=11/7/3, all-part max=34/24/12
+19 VENOM            hood-only damage passes=11/9/4, all-part max=29/25/11
+20 VEXTER XS        hood-only damage passes=9/7/3, all-part max=39/25/13
+2016 cases OK; maximum 45 interior quads per damaged car.
+Installer repeat-application on source-anchor fixture: passed.
+YAML/Bash/embedded Python: passed.
+Full ARM9 ROM build and DS runtime: not tested.

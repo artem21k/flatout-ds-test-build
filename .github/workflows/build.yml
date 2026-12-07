@@ -8,6 +8,7 @@ on:
       - '**.c'
       - '**.h'
       - 'install.py'
+      - 'desert_patch.py'
       - 'nitrofiles/**'
       - 'music/**'
 
@@ -26,7 +27,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare and validate game sources (Car Pack V6)
+      - name: Prepare and validate game sources (V9 Desert Town)
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/flatout-src"
@@ -37,7 +38,7 @@ jobs:
           dst = pathlib.Path(os.environ['GAME_SRC'])
           required = ('main.c','audio.h','textures.h','cars.h','sounds.h',
                       'images.h','carimgs.h','maps.h','forestatlas.h',
-                      'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h')
+                      'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h','desertdata.h','deserttown.h')
           for folder in (root, root/'source'):
               for pattern in ('*.c','*.h'):
                   for p in sorted(folder.glob(pattern)):
@@ -57,14 +58,16 @@ jobs:
           # The V6 ZIP provides four replacement headers and install.py in the repo root.
           # Old main.c/driver/audio files are accepted; repair them only in staging.
           patch = root/'install.py'
+          if not (root/'desert_patch.py').is_file():
+              sys.exit('ERROR: desert_patch.py missing. Upload the V9 ZIP files.')
           if not patch.is_file():
-              sys.exit('ERROR: V6 install.py missing. Upload all files from the V6 ZIP.')
+              sys.exit('ERROR: V9 install.py missing. Upload all files from the V9 ZIP.')
           subprocess.run([sys.executable, str(patch), str(dst), '--check', '--staged'], check=True)
           subprocess.run([sys.executable, str(patch), str(dst), '--staged'], check=True)
           cars, skins, imgs, main, drivers, audio = map(read, ('cars.h','skins.h','carimgs.h','main.c','drivers.h','audio.h'))
           def require(pattern, source, label):
               if not re.search(pattern, source, re.M):
-                  sys.exit(f'ERROR: Missing or mismatched V6 data: {label}. Use the V6 headers and workflow together.')
+                  sys.exit(f'ERROR: Missing or mismatched V9 data: {label}. Use the V9 headers and workflow together.')
           require(r'^\s*#define\s+NCARDEF\s+21\b', cars, '21 CarDef entries')
           require(r'^\s*#define\s+NCARPLAY\s+20\b', cars, '20 garage entries')
           require(r'\bSK_COUNT\s*=\s*39\b', skins, '39 skins')
@@ -79,6 +82,14 @@ jobs:
           require(r'\bcarSel\s*\+\s*1\s*\)\s*%\s*NCARPLAY', main, 'garage navigation')
           require(r'\bMD_VEXTER_XS\b', drivers, 'expanded driver model enum')
           require(r'\bengModel\s*\[NCARDEF\]', audio, 'engine sample mapping')
+          require(r'\bDT_TRACK_DEF\b', main, 'Desert Town track data')
+          require(r'\bdtDrawScene\(\)', main, 'Desert Town render')
+          require(r'\bdtCollide\(&cars\[i\]\)', main, 'Desert Town collisions')
+          require(r'\bDESERT TOWN\b', main, 'Desert Town title')
+          require(r'\bDT_V9_PATCH\b', main, 'V9 map patch')
+          require(r'\bdtLaneDistance2\(best,c->x,c->z\)', main, 'branch-aware road distance')
+          require(r'\bairNitroStep\(c\)', main, 'airborne nitro')
+          require(r'\bdtRampLip\(i,c->x,c->z\)', main, 'optional ramp launch')
           for name, source in [('carVmax', main), ('modelHit', main), ('engHi', audio), ('engModel', audio)]:
               m = re.search(r'\b'+name+r'\s*\[NCARDEF\]\s*=\s*\{([^}]+)\}', source)
               if not m or len([x for x in m.group(1).split(',') if x.strip()]) != 21:
@@ -102,9 +113,9 @@ jobs:
           write('main.c', main)
           write('maps.h', maps)
           write('audio.h', audio)
-          print('V6 source preflight passed: 21 models, 20 selectable, 39 skins.')
+          print('V9 source preflight passed: Desert Town, 21 models, 20 selectable, 39 skins.')
           PY
-          sha256sum "$GAME_SRC"/{main.c,cars.h,skins.h,carimgs.h,drivers.h,audio.h,carinterior.h}
+          sha256sum "$GAME_SRC"/{main.c,cars.h,skins.h,carimgs.h,drivers.h,audio.h,carinterior.h,desertdata.h,deserttown.h}
 
       - name: Prepare devkitPro ARM9 project
         run: |

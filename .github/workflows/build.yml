@@ -30,6 +30,7 @@ jobs:
       - name: Prepare and validate game sources (V9 Desert Town)
         run: |
           set -euo pipefail
+          rm -rf "$RUNNER_TEMP/flatout-src"
           mkdir -p "$RUNNER_TEMP/flatout-src"
           export GAME_SRC="$RUNNER_TEMP/flatout-src"
           python3 - <<'PY'
@@ -43,7 +44,10 @@ jobs:
               for pattern in ('*.c','*.h'):
                   for p in sorted(folder.glob(pattern)):
                       target = dst/p.name
-                      if p.name == 'forestmap.h':
+                      # Only main.c is a game translation unit. All other game
+                      # code is included through headers. Never compile host tests.
+                      if p.name == 'forestmap.h' or (p.suffix == '.c' and p.name != 'main.c'):
+                          print(f'Skipping non-ROM source: {p.name}')
                           continue
                       if target.exists() and target.read_bytes() != p.read_bytes():
                           sys.exit(f'ERROR: Different copies of {p.name} in root and source/. Remove the stale copy.')
@@ -127,7 +131,10 @@ jobs:
           cp -r "$TEMPLATE" proj
           mkdir -p proj/source
           find proj/source -mindepth 1 -maxdepth 1 -exec rm -rf {} +
-          cp "$RUNNER_TEMP/flatout-src/"*.c "$RUNNER_TEMP/flatout-src/"*.h proj/source/
+          cp "$RUNNER_TEMP/flatout-src/main.c" "$RUNNER_TEMP/flatout-src/"*.h proj/source/
+          # Fail early if anything other than the game entry point is staged.
+          test "$(find proj/source -maxdepth 1 -type f -name '*.c' -printf '%f\n')" = main.c
+          echo 'ARM9 translation units: main.c (host tests excluded)'
           python3 - <<'PY'
           import pathlib,re,sys
           p=pathlib.Path('proj/Makefile')

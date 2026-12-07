@@ -1,0 +1,22 @@
+ 0 ROAMER           stations=14 skin=0 OK
+ 1 MALICE           stations=15 skin=1 OK
+ 2 NEVADA           stations=14 skin=2 OK
+ 3 INSETTA          stations=14 skin=3 OK
+ 4 BULLET GT        stations=14 skin=4 OK
+ 5 CANYON           stations=13 skin=5 OK
+ 6 TRUCK            stations=14 skin=27 OK
+ 7 FLATMOBILE       stations=22 skin=6 OK
+ 8 ROAD KING        stations=17 skin=7 OK
+ 9 SUNRAY           stations=14 skin=8 OK
+10 BANGER           stations=13 skin=28 OK
+11 BLASTER XL       stations=13 skin=29 OK
+12 BULLET           stations=14 skin=30 OK
+13 CHILI            stations=13 skin=31 OK
+14 CHILI PEPPER     stations=13 skin=32 OK
+15 CTR SPORT        stations=13 skin=33 OK
+16 INSETTA SPORT    stations=14 skin=34 OK
+17 LANCEA           stations=13 skin=35 OK
+18 SPLITTER         stations=14 skin=36 OK
+19 VENOM            stations=13 skin=37 OK
+20 VEXTER XS        stations=15 skin=38 OK
+All 21 cars, 39 skins and garage images validated.

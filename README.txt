@@ -1,127 +1,31 @@
-Flatout DS
-=  In GARAGE - car selection with scales: TOP SPEED, ACCELERATION,
-HANDLING, STRENGTH, WEIGHT, NITRO, class (DERBY/RACE) and drive.
-In OPTIONS - AI level, number of laps, sound.
-CARS (8, 4 classes): DERBY - ROAMER (rusty pickup), MALICE (black coupe #17) |
-RACE - NEVADA (blue pickup #23, 4WD), INSETTA (white sedan with wing) |
-STREET - BULLET GT (black coupe with flames), CANYON (blue pickup with stripes) |
-BONUS - TRUCK (black truck tractor), FLATMOBILE (silver wedge).
- Low-poly models: the body is a "frame of sections" (7-8 sections with their own
-height/width), the wheels are octagonal prisms flush with the body, all
-irregularities (doors, windows, stripes, rust, grilles, numbers, flames) are drawn
-in a 128x64 texture for each car. Faraway cars are drawn in a simplified way.
-The characteristics really affect the ride, and each car has its own collision radius.
-The models are my interpretations "in the spirit" of the reference, not files from the game.
-MAPS (4): DERBY STADIUM / JUNKYARD | RALLY FOREST / CANYON (desert)
-The maps are author's, "in the spirit" of Flatout 2 (real maps cannot be transferred to the DS).
+FLATOUT DS — CAR PACK V3
 
- CONTROLS
-Menu: D-pad - select, A - forward, B - back, START - quick start,
-touching icons/cards/carousel also works
-Game: Left/Right steering wheel A or Up gas
-B or Down brake/back Y or R nitro (charged from impacts)
-L handbrake (drift) X turn on the track (rally)
-START or touch "MENU" - exit menu
+ЩО ГОТОВО
+21 CarDef: 20 автомобілів відтворені за наданими оригіналами (19 GLB + Road King OBJ), Flatmobile збережений із попередньої версії гри, оскільки його оригіналу немає. Vexter XS зарезервований: його модель/текстура/звук готові, але він не показується в гаражі (NCARPLAY=20). Усі інші 20 машин доступні в гаражі.
 
-If the linker complains about sinf/cosf/atan2f: in the Makefile LIBS := -lnds9 -lm
+Моделі реконструйовані під наявний шестикільцевий формат Station (це не прямий імпорт високополігональних сіток). Є 3 рівні LOD. Колісні арки і пропорції визначалися за поперечними перерізами вихідних моделей; додаткові деталі спрощено. GLB — для перегляду/редагування, у ROM використовуються cars.h і skins.h, а не GLB. GLB має закрите днище для перегляду; у DS додатково закрито днище Truck, інші кузови використовують звичайний рендерер.
 
-IF A COMPILATION ERROR OCCURS
-At the beginning of main.c there are two switches in the comment:
-#define ENABLE_SOUND 0 - removes all sound
-#define USE_RAW_MATRIX_REGS 1 - another way to call translate/scale
-Uncomment and compile again. If it doesn't help - send the error text.
+Старі розфарбування кузовів і наявні варіанти гонщиків переважно збережено, UV підлаштовано під нову форму; передні/задні деталі перенесено приблизною проєкцією з референсів. Для Bullet GT передня/задня панелі взяті з референсу зі схожим синьо-чорним стилем. Truck має відновлений темний стиль, а не побітову копію старого атласа з textures.h. Нові автомобілі використовують розфарбування з наданих моделей. Road King: додані задній бампер та дві вихлопні насадки, збережено жовто-чорний і окремий біло-червоний стиль Саллі. Bullet і Bullet GT отримують окремі сітки й окремі атласи; їхній V-подібний перед реалізується зміною рендерера. Truck має закритий кузов, баки та вихлопні труби; не додавав повний салон.
 
- WHAT IS TESTED AND WHAT IS NOT
-Tested on PC (with stubs instead of libnds and own rasterizer):
-- all 4 maps with different cars are passed from start to finish without NaN and crashes;
-- menu: keys, touch, all screens, car selection, options;
-- DS limits: max. ~1900 vertices and ~480 polygons per frame (allowed ~6000/2000),
-vertex coordinates in the DS range, textures ~155 KB with 256 KB VRAM;
-- picture: preview/ folder - frames from my rasterizer (approximation, not emulator).
-NOT tested: assembly with real devkitARM/libnds and running in emulator or on
-hardware. I estimated the speed by eye (should pull 60 fps), but I did not measure it.
+УСТАНОВКА — ВАЖЛИВО
+Не замінюй лише cars.h і skins.h! Потрібна також адаптація main.c, drivers.h, audio.h та carimgs.h. Інакше нові індекси можуть виходити за межі старих масивів.
+1. Завантаж локальну копію актуального репозиторію (Code > Download ZIP або git clone), розпакуй.
+2. Розпакуй цей архів окремо. Запусти INSTALL.bat і введи шлях до папки репозиторію, де лежать main.c та cars.h. Потрібен Python 3. Якщо зручніше з консолі: python install.py "C:\path\flatout-ds-test-build".
+3. Інсталятор перевіряє очікувані фрагменти актуального коду до запису і створює папку before_cars_v3 зі старими файлами. Якщо код не збігається, він припиняє роботу. --check перевіряє без запису.
+4. Завантаж у репозиторій шість оновлених файлів: main.c, cars.h, skins.h, carimgs.h, drivers.h, audio.h. Папку before_cars_v3 у Git додавати не треба. Запусти наявний Build NDS workflow. Самі моделі GLB та PNG не потрібно додавати до ROM.
 
- MEMORY (original DS: 4 MB RAM, 656 KB VRAM)
-Textures ~235 KB out of 256 KB (VRAM banks A+B), subscreen 96 KB (bank C).
-RAM: ~0.6 MB out of 4 MB (code, texture data, two 96 KB lower screen buffers).
-Geometry per frame: ~4200 vertices / ~1060 polygons (limit ~6144 / 2048).
+ГОНЩИКИ (дербі / гоночний / стріт)
+Саллі: Roamer / Nevada (тимчасово) / Road King
+Френк: Blaster XL / Nevada / Canyon (тимчасово)
+Джек: Banger / Insetta (тимчасово) / Sunray
+Софія: Chili / Insetta (тимчасово) / Canyon
+Рей: Malice / Bullet (тимчасово замість Ventura) / Bullet GT (тимчасово)
+Джейсон: Malice (тимчасово) / Bullet / Bullet GT (тимчасово)
+Кеті: Malice (тимчасово) / Lancea / Chili Pepper
+CTR Sport не підміняє CTR; Vexter XS поки не виставляється в гаражі. Не змінював характер, агресивність, ризик та інші налаштування ШІ. Для нових машин застосовано тимчасові характеристики на базі близьких наявних автомобілів; Bullet належить гоночному класу та має нижчу базову максимальну швидкість за Bullet GT. Загальний баланс/прискорення не переробляв, оскільки користувач планує надіслати окремі стати. Зміна розташування осей змінює розрахункову колісну базу. Старий алгоритм AI підтягує швидкість суперника до 95% швидкості машини гравця; залишив його без змін.
 
-TEXTURES
-tools/gen_textures.py + tools/carspec.py (Python + Pillow, numpy, scipy) generate
-source/textures.h and source/cars.h (model data). Car shapes - in carspec.py:
-all textures are procedural (grass, soil, sand, concrete, road, pine, cactus,
-clean and rusty body, sky...) and interface font.
+ПОЛІГОНИ І ПАМ'ЯТЬ
+polygon_budget.csv: кількість чотирикутників кузова, додаткових деталей і повних коліс при кожному LOD. Це оцінка команд рендерера без траси, тіней і проходів пошкоджень. У більшості нових моделей кузов 130–173 quad на LOD0; Road King 200. Flatmobile не перероблено. На LOD2 більшість нових кузовів мають 36–41 quad. Кількість трикутників GLB більша, бо GLB має окремі трикутники і закрите днище. Збережено 8 текстурних слотів VRAM, а не додано 21 одночасний слот. Збільшені статичні масиви текстур та іконок у RAM: приблизно 0.37 MiB додатково проти 10-модельної версії.
 
-RUMBLE FOREST DS  -  гра для ОРИГІНАЛЬНОЇ Nintendo DS (не DSi) у дусі Flatout 2
-==============================================================================
-
-ЩО В ГРІ
-  Верхній екран: 3D з текстурами - небо з пагорбами, земля, дорога, дерева-спрайти,
-  кактуси, каміння, бетонні стіни, контейнери, шини, бочки, машини з колесами,
-  тіні, пил, іскри, дим від побитих машин, полум'я нітро, стартова арка.
-  Нижній екран: меню в стилі Flatout (жовто-чорні шеврони, сепія, курсивний шрифт,
-  іконки), під час гонки - мінікарта, швидкість, здоров'я, нітро, коло/позиція.
-  Звук: двигун (висота залежить від швидкості), удари, відлік.
-
-  МЕНЮ: Головне меню (RALLY / DERBY / GARAGE / OPTIONS) -> вибір траси чи арени ->
-        гонка. У GARAGE - вибір машини зі шкалами: TOP SPEED, ACCELERATION,
-        HANDLING, STRENGTH, WEIGHT, NITRO, клас (DERBY/RACE) і привід.
-        У OPTIONS - рівень ШІ, кількість кіл, звук.
-  МАШИНИ (8, 4 класи): DERBY - ROAMER (іржавий пікап), MALICE (чорне купе №17) |
-        RACE - NEVADA (синій пікап №23, 4WD), INSETTA (білий седан з антикрилом) |
-        STREET - BULLET GT (чорне купе з полум'ям), CANYON (синій пікап зі смугами) |
-        BONUS - TRUCK (чорний сідловий тягач), FLATMOBILE (сріблястий клин).
-        Моделі low-poly: кузов - це "каркас з перерізів" (7-8 перерізів з власною
-        висотою/шириною), колеса - восьмикутні призми врівень з кузовом, усі
-        нерівності (двері, вікна, смуги, іржа, решітки, номери, полум'я) намальовані
-        в текстурі 128x64 на кожну машину. Далекі машини малюються спрощено.
-        Характеристики реально впливають на їзду, а в кожної машини свій радіус зіткнень.
-        Моделі - мої інтерпретації "в дусі" референсу, не файли з гри.
-  МАПИ (4):  DERBY  STADIUM / JUNKYARD   |   RALLY  FOREST / CANYON (пустеля)
-  Мапи авторські, "в дусі" Flatout 2 (справжні мапи неможливо перенести на DS).
-
-КЕРУВАННЯ
-  Меню:  D-pad - вибір, A - далі, B - назад, START - швидкий старт,
-         дотик по іконках/картках/каруселі теж працює
-  Гра:   Вліво/Вправо кермо      A або Вгору  газ
-         B або Вниз   гальмо/назад   Y або R   нітро (заряджається від ударів)
-         L ручник (дрифт)        X  повернути на трасу (ралі)
-         START або дотик "MENU" - вихід у меню
-
-ЯК ЗІБРАТИ .nds
-  Варіант А (ПК): встанови devkitPro (devkitARM + libnds), візьми шаблон ARM9 з
-    examples/nds/templates, поклади source/main.c, source/textures.h і source/cars.h у його
-    source/, у терміналі devkitPro виконай  make.
-  Варіант Б (телефон, GitHub): створи репозиторій, завантаж туди main.c,
-    textures.h і cars.h (в корінь), а файл github_workflow/build.yml (твій робочий скрипт + cars.h) поклади як
-    .github/workflows/build.yml. Далі вкладка Actions -> Build NDS -> Run workflow;
-    готовий .nds буде в Artifacts.
-
-  Якщо лінкер скаржиться на sinf/cosf/atan2f: у Makefile  LIBS := -lnds9 -lm
-
-ЯКЩО ВИЛІЗЕ ПОМИЛКА КОМПІЛЯЦІЇ
-  На початку main.c є два перемикачі в коментарі:
-    #define ENABLE_SOUND 0         - прибирає весь звук
-    #define USE_RAW_MATRIX_REGS 1  - інший спосіб викликати translate/scale
-  Розкоментуй і збери знову. Якщо не допомогло - надішли текст помилки.
-
-ЩО ПЕРЕВІРЕНО І ЩО НІ
-  Перевірено на ПК (з заглушками замість libnds і власним растеризатором):
-  - всі 4 мапи з різними машинами проходяться від старту до кінця без NaN і вильотів;
-  - меню: клавіші, дотик, всі екрани, вибір машини, опції;
-  - ліміти DS: макс. ~1900 вершин і ~480 полігонів за кадр (дозволено ~6000/2000),
-    координати вершин у діапазоні DS, текстури ~155 КБ з 256 КБ VRAM;
-  - картинка: папка preview/ - кадри з мого растеризатора (наближення, не емулятор).
-  НЕ перевірено: збирання справжнім devkitARM/libnds та запуск в емуляторі чи на
-  залізі. Швидкодію оцінював на око (має тягнути 60 к/с), але не заміряв.
-
-ПАМ'ЯТЬ (оригінальна DS: 4 МБ RAM, 656 КБ VRAM)
-  Текстури ~235 КБ з 256 КБ (банки VRAM A+B), підекран 96 КБ (банк C).
-  RAM: ~0.6 МБ з 4 МБ (код, дані текстур, два буфери нижнього екрана по 96 КБ).
-  Геометрія за кадр: ~4200 вершин / ~1060 полігонів (ліміт ~6144 / 2048).
-
-ТЕКСТУРИ
-  tools/gen_textures.py + tools/carspec.py (Python + Pillow, numpy, scipy) генерують
-  source/textures.h і source/cars.h (дані моделей). Форми машин - у carspec.py:
-  всі текстури процедурні (трава, ґрунт, пісок, бетон, дорога, сосна, кактус,
-  чистий і іржавий кузов, небо...) і шрифт інтерфейсу.
+ПЕРЕВІРКА
+header_test.txt: GCC C11 перевірив синтаксис трьох заголовків та розміри масивів, унікальні ID шкірок, межі перерізів/осей/деталей і кількість іконок. install.py пройшов перевірку синтаксису Python. У GitHub main.c, drivers.h, audio.h, cars.h перевірено всі 23 фрагменти для інсталяції. Перевірено читання GLB. НЕ збирав повний ROM devkitARM і НЕ запускав на DS: в середовищі немає потрібного SDK/пристрою. Точний вигляд текстур і FPS у грі треба підтвердити на залізі. Відновлення форми є автоматизованим low-poly наближенням оригіналу; потрібна візуальна перевірка, особливо панелей фар/задньої частини. GitHub не змінював.

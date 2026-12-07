@@ -63,3 +63,64 @@ static int  treeCull=85;''','map prototypes')
     # Lower grip on the dirt sector only, not every desert surface. Preserve handling elsewhere.
     once('    c->nitroOn=0;\n    if(c->vtop>40.0f)', '    if(mapId==3 && npts>0 && dtDirt((float)c->idx/(float)npts))mu*=0.87f;\n    c->nitroOn=0;\n    if(c->vtop>40.0f)','dirt grip')
     return m
+
+# V9 is a second layer, also works if the user already has the V8 source patch installed.
+_apply_v8 = apply_desert
+def apply_desert(m):
+    m = _apply_v8(m)
+    if '/* DT_V9_PATCH */' in m:return m
+    def once(old,new,label):
+        nonlocal m
+        if m.count(old)!=1:raise RuntimeError(f'V9 {label}: expected 1 anchor, got {m.count(old)}')
+        m=m.replace(old,new,1)
+    once('/* DT_V8_PATCH */','/* DT_V8_PATCH */\n/* DT_V9_PATCH */','marker')
+    once('static float dtGroundNear(float x,float z);','static float dtGroundNear(float x,float z);\nstatic float dtSurface(int i,float x,float z);\nstatic float dtLaneDistance2(int i,float x,float z);\nstatic int dtRampLip(int i,float x,float z);\nstatic int dtNearBranch(int i);\nstatic float dtStationDistance2(int i,float x,float z,float best);','branch prototypes')
+    once('int   air, airArm, tumb, flipT, gyInit;','int   air, airArm, tumb, flipT, gyInit;\n    int airNitroTicks;','air timer')
+    once('        dx=roadX[i]-c->x; dz=roadZ[i]-c->z; d=dx*dx+dz*dz;', '        dx=roadX[i]-c->x; dz=roadZ[i]-c->z; d=dx*dx+dz*dz;\n        if(mapId==3)d=dtStationDistance2(i,c->x,c->z,d);','branch-aware lap progress')
+    once('c->nearD=bd;','c->nearD=bd;\n    if(mapId==3 && dtNearBranch(best))c->nearD=dtLaneDistance2(best,c->x,c->z);','branch-aware offtrack and grip')
+    once('c->tumb=0; c->flipT=0; c->gyInit=0;','c->tumb=0; c->flipT=0; c->gyInit=0; c->airNitroTicks=0;','reset airborne timer')
+    once('if(!trackHilly) return 0.0f;','if(!trackHilly) return 0.0f;\n    if(mapId==3)return dtSurface(i,x,z);','shared visual and physics ground')
+    # Derive bank and ramp pitch from the same ground sampler rather than old verge fade.
+    once('rollG=glat*(c->cs*nrmX[i]+c->sn*nrmZ[i]);','''rollG=glat*(c->cs*nrmX[i]+c->sn*nrmZ[i]);
+        if(mapId==3){
+            pitchG=roadSl[i]*(c->sn*nrmZ[i]+c->cs*nrmX[i]);
+            rollG=dtBank((float)i/npts)*(c->cs*nrmX[i]+c->sn*nrmZ[i]);
+        }
+        if(mapId==3 && dtNearBranch(i)){
+            pitchG=(dtSurface(i,c->x+c->sn,c->z-c->cs)-dtSurface(i,c->x-c->sn,c->z+c->cs))*.5f;
+            rollG=(dtSurface(i,c->x+c->cs,c->z+c->sn)-dtSurface(i,c->x-c->cs,c->z-c->sn))*.5f;
+        }''','ramp pitch and banking')
+    once('v[9]=cl16(lx1-cx); v[10]=cl16(hd); v[11]=cl16(lz1-cz);','''v[9]=cl16(lx1-cx); v[10]=cl16(hd); v[11]=cl16(lz1-cz);
+            if(which==1){
+                float a=dtBank((float)i/npts)*HALFW,b=dtBank((float)j/npts)*HALFW;
+                v[1]=cl16(-hd+a);v[4]=cl16(-hd-a);v[7]=cl16(hd-b);v[10]=cl16(hd+b);
+            }''','bank road geometry')
+    once('    vyG=(gy-c->gyPrev)/DT;','''    vyG=(gy-c->gyPrev)/DT;
+    if(mapId==3 && !c->air && !c->tumb && c->spd>8.0f && c->vyL>0.7f && vyG<c->vyL-0.6f && dtRampLip(i,c->x,c->z)){
+        c->air=1; c->vy=fmaxf(c->vyL,2.5f); c->airArm=0;
+    }''','ramp lip takeoff')
+    # 60 simulation steps (DT=1/60), then +30 units per simulated second.
+    # Ground contact resets the delay; no charge while upside-down or dead.
+    once('static void updatePlay(u32 held,u32 down)','''#ifndef AIR_NITRO_DELAY
+#define AIR_NITRO_DELAY 60
+#endif
+#ifndef AIR_NITRO_PER_SEC
+#define AIR_NITRO_PER_SEC 30.0f
+#endif
+static void airNitroStep(Car *c){
+    if(!c->alive||!c->air){c->airNitroTicks=0;return;}
+    if(c->airNitroTicks<AIR_NITRO_DELAY)c->airNitroTicks++;
+    else c->nitro=clampf(c->nitro+AIR_NITRO_PER_SEC*DT,0.0f,100.0f);
+}
+static void updatePlay(u32 held,u32 down)''','air nitro helper')
+    once('        vertStep(c);\n        if(c->isPlayer){ float kmh=', '        vertStep(c);\n        airNitroStep(c);\n        if(c->isPlayer){ float kmh=','air nitro update')
+    # Prevent the legacy flat ground from poking through the lowest section. The V9
+    # shoulder mesh spans the complete road/sidewalk/ramp corridor at the correct elevation.
+    once('mtxT(inttof32(i*24+12),floattof32(-0.25f),inttof32(j*24+12));','mtxT(inttof32(i*24+12),floattof32(mapId==3?-0.9f:-0.25f),inttof32(j*24+12));','base terrain')
+    once('        hrect((int)(mapOx+roadX[0]*mapS)-2,(int)(mapOy+roadZ[0]*mapS)-2,5,5,COL_WHITE);','''        if(mapId==3){int k,j;for(k=0;k<DT_BRANCHES;k++)for(j=0;j<npts;j+=2){
+            float f=(float)j/npts,off=dtBranchOff(k,f);if(fabsf(off)<.3f)continue;
+            hdisc((int)(mapOx+(roadX[j]+nrmX[j]*off)*mapS),(int)(mapOy+(roadZ[j]+nrmZ[j]*off)*mapS),1,C15(206,174,102));
+        }}
+        hrect((int)(mapOx+roadX[0]*mapS)-2,(int)(mapOy+roadZ[0]*mapS)-2,5,5,COL_WHITE);''','alternate routes on minimap')
+    # Do not fit a long title in a 104 px card at x+8 (11 characters + shadow fit).
+    return m

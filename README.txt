@@ -1,39 +1,34 @@
-FLATOUT DS V8 — DESERT TOWN
-==========================
-Replaces Canyon (mapId 3) only. All four V7 car headers are unchanged.
+FLATOUT DS V9 — DESERT TOWN / AIR NITRO UPDATE
 
-INSTALL (GitHub Actions):
-Upload the following nine files, preserving paths (overwrite old copies):
-  cars.h, skins.h, carimgs.h, carinterior.h
-  desertdata.h, deserttown.h
-  install.py, desert_patch.py
+INSTALLATION (from V8): upload these five files, replacing the existing versions:
+  desertdata.h
+  deserttown.h
+  desert_patch.py
+  install.py
   .github/workflows/build.yml
-If V7 is already installed, only the last five files are necessary.
-The workflow applies the V7 and V8 source patches in its temporary source
-copy, so a repository's old main.c is expected. No need to run install.py manually.
-Actions -> Build NDS -> Run workflow -> Artifacts -> Flatout-DS.nds.
-If stale differing copies exist in source/, remove them before compiling.
+Then run Build NDS in GitHub Actions. The four V7 car headers are included unchanged
+for a full installation if necessary. The workflow stages the sources and applies the
+patch automatically; do not manually apply the patch to the GitHub main.c unless needed.
 
-For a local source tree only: python install.py PATH_TO_REPOSITORY
-This backs up originals to before_v8. --check --staged checks exact anchors.
+Changes:
+- Descending start, banked left turn, lower canyon and subsequent climb. Continuous
+  multi-band cliff ribbons on both sides of the canyon; wide shoulders follow elevation.
+- Two main junctions: separate right dirt road; separate left warehouse road and raised
+  left warehouse route, with the main road on the right. All paths share lap progress.
+- Optional ramps: town entrance with truck, elevated warehouse route, final ramp.
+- Higher shops and warehouses; fewer buildings immediately at town entrance.
+- Gas station canopy and pumps, three breakable billboards, fences, cardboard boxes
+  (only 1% velocity reduction), five parked cars (push up to 2.5 m, 14% velocity reduction).
+- Airborne nitro applies to all tracks: 60 physics ticks before reward, 30 points per
+  simulated second thereafter; landing resets the delay, maximum 100. Constants
+  AIR_NITRO_DELAY and AIR_NITRO_PER_SEC in desert_patch.py are tunable.
+- No new VRAM texture slot. V7 car bodies, paint and interior system unchanged.
 
-MAP:
-52 control points, 364 equally-spaced road segments; ~1.666 km lap.
-Trace is reconstructed from the supplied overhead image, not original meshes.
-Start and exact elevation profile are design estimates from the driving video.
-Height changes, asphalt/dirt, shoulders, sunset sky, mesas, rock arch, market,
-warehouse street, two water towers, sheds, parked vehicles, guardrails,
-wooden fences, wire fences, utility poles and wires, chevrons, crates, barrels,
-loose tires, painted crossings and a small raised grated industrial section.
-The raised section approximates the observed side shortcut on the main route;
-there is no separate navigable alternate path. Building facades are simplified.
-Breakable objects lose collision and leave flattened displaced debris pieces;
-no full rigid-body simulation of props. Solid structures have box collisions.
-Map uses existing texture slots; custom asphalt is swapped in/out of the
-existing 64x64 road slot; no new VRAM texture allocation. The old Forest and
-Harvest route data is unchanged. Scenery LOD and visibility have explicit budgets.
-
-Validation: see validation.txt; host test uses graphics stubs (not real libnds).
-No claim of measured Nintendo DS framerate, ARM9 compilation, or exact 1:1 map.
-Desert_Town_route.png: trace over source image, not actual game screenshot.
-Desert_Town_elevation.png: designed road elevation, not surveyed elevation.
+TESTING: see validation.txt. Host tests use renderer API stubs and geometry/collision
+checks; the screenshots use the actual emitted V9 vertices with approximate PC textures.
+ARM9 compilation, emulator gameplay, air-time in an actual race and real DS FPS have
+not been verified. Heights, placement and branch shapes are approximate from the
+recorded video and overhead map, not exact original world coordinates. AI remains on
+main racing line (player can choose alternatives). Parked car motion is deliberately
+limited. Gas station collision is a simplified bounding box. Map culling may still
+cause distant scenery to appear/disappear; nearby cliff faces share endpoints.

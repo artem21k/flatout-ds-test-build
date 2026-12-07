@@ -24,7 +24,7 @@
 #define TX_START 6
 #define TX_TIRES 7
 typedef unsigned int u32;
-typedef struct { float x,z,y,vx,vz,cr; int isPlayer; } Car;
+typedef struct { float x,z,y,vx,vz,cr; int isPlayer,idx; } Car;
 typedef struct {const unsigned short *data; int w,h;} TexDef;
 static int npts,camXi,camZi,perfLevel,frameNo,hitSrc,texId[8],curTex,skyC[12],skyS[12],mapId=3;
 static float roadX[MAXPTS],roadZ[MAXPTS],nrmX[MAXPTS],nrmZ[MAXPTS],roadH[MAXPTS],seg2[MAXPTS];
@@ -57,11 +57,17 @@ static void build(void){
  for(i=0;i<npts;i++){j=(i+1)%npts;float cx=(roadX[i]+roadX[j])*.5f,cz=(roadZ[i]+roadZ[j])*.5f;int ids[4]={i,i,j,j};int side[4]={1,-1,-1,1};for(int k=0;k<4;k++){int q=ids[k];float x=roadX[q]+side[k]*6*nrmX[q]-cx,z=roadZ[q]+side[k]*6*nrmZ[q]-cz;maxLocal=fmaxf(maxLocal,fmaxf(fabsf(x),fabsf(z)));segV[i][k*3]=floattof32(x);segV[i][k*3+1]=floattof32(roadH[q]-(roadH[i]+roadH[j])*.5f);segV[i][k*3+2]=floattof32(z);}}
  printf("Track: %d controls, %d segments, %.2f units, max grade %.1f%%, max local road coordinate %.2f\n",n,npts,len,maxSlope*100,maxLocal);
 }
-int main(void){build();dtBuild();int count[18]={0},frag=0,breaktest=0;for(int i=0;i<dtN;i++){DTObject *o=&dtObj[i];count[o->type]++;if(o->fragile)frag++;}
- printf("Objects: %d total, %d breakable\n",dtN,frag);for(int i=0;i<18;i++)printf("type %d: %d\n",i,count[i]);assert(count[DT_ARCH]==1);assert(count[DT_MESA]>15);assert(count[DT_STORE]>3);assert(count[DT_WARE]>3);assert(count[DT_MESH]>0);assert(frag>60);
- for(int i=0;i<dtN;i++){DTObject *o=&dtObj[i];if(!o->fragile)continue;Car c={.x=o->x,.z=o->z,.y=o->y,.vx=-o->nx*10,.vz=-o->nz*10,.cr=1.2,.isPlayer=1};dtCollide(&c);if(o->broken)breaktest++;}printf("Break collision test: %d/%d\n",breaktest,frag);assert(breaktest==frag);
- dtBuild();for(int i=0;i<npts;i++){Car c={.x=roadX[i],.z=roadZ[i],.y=roadH[i],.cr=1.25,.isPlayer=1};dtCollide(&c);assert(hypotf(c.x-roadX[i],c.z-roadZ[i])<.1f);}
+int main(void){build();dtBuild();int count[21]={0},frag=0,breaktest=0;for(int i=0;i<dtN;i++){DTObject *o=&dtObj[i];count[o->type]++;if(o->fragile&&o->type!=DT_PARKED)frag++;}
+ printf("Objects: %d total, %d breakable\n",dtN,frag);for(int i=0;i<21;i++)printf("type %d: %d\n",i,count[i]);assert(count[DT_ARCH]==1);assert(count[DT_MESA]>15);assert(count[DT_STORE]>3);assert(count[DT_WARE]>3);assert(count[DT_MESH]>0);assert(frag>60);
+ for(int i=0;i<dtN;i++){DTObject *o=&dtObj[i];if(!o->fragile||o->type==DT_PARKED)continue;Car c={.x=o->x,.z=o->z,.y=o->y,.vx=-o->nx*10,.vz=-o->nz*10,.cr=1.2,.isPlayer=1,.idx=0};float best=1e20f;for(int j=0;j<npts;j++){float ds=hypotf(c.x-roadX[j],c.z-roadZ[j]);if(ds<best){best=ds;c.idx=j;}}dtCollide(&c);if(o->broken)breaktest++;}printf("Break collision test: %d/%d\n",breaktest,frag);assert(breaktest==frag);
+ dtBuild();for(int i=0;i<npts;i++){Car c={.x=roadX[i],.z=roadZ[i],.y=roadH[i],.cr=1.25,.isPlayer=1,.idx=i};dtCollide(&c);assert(hypotf(c.x-roadX[i],c.z-roadZ[i])<.1f);}
  printf("Centreline collision-free at all %d samples\n",npts);
+ for(int k=0;k<DT_BRANCHES;k++){int blocked=0;int prev=-1;for(int i=0;i<npts;i++){float f=(float)i/npts,off=dtBranchOff(k,f);if(fabsf(off)<7)continue;float x=roadX[i]+nrmX[i]*off,z=roadZ[i]+nrmZ[i]*off;Car c={.x=x,.z=z,.y=dtSurface(i,x,z),.cr=1.25,.isPlayer=1,.idx=i};for(int j=0;j<dtN;j++)if(dtObj[j].fragile||dtObj[j].type==DT_TRUCK)dtObj[j].solid=0;dtCollide(&c);if(hypotf(c.x-x,c.z-z)>.1)blocked++;int best=i;float bd=1e20f;for(int q=-3;q<=6;q++){int j=(i+npts+q)%npts;float dx=x-roadX[j],dz=z-roadZ[j],ds=dtStationDistance2(j,x,z,dx*dx+dz*dz);if(ds<bd){bd=ds;best=j;}}assert(abs(best-i)<=3);if(prev>=0)assert(best>=prev-1);prev=best;}assert(blocked==0);printf("Branch %d: no fixed obstruction (excluding intentional truck and breakables), progress test OK\n",k);}dtBuild();
+ for(int k=0;k<DT_BRANCHES;k++){int samples=0;float lift=0;for(int i=0;i<npts;i++){float f=(float)i/npts,off=dtBranchOff(k,f);if(fabsf(off)<7)continue;float x=roadX[i]+nrmX[i]*off,z=roadZ[i]+nrmZ[i]*off;float y=dtSurface(i,x,z);assert(dtLaneDistance2(i,x,z)<9.0f);lift=fmaxf(lift,y-dtBaseY(f,roadH[i],off));samples++;}assert(samples>3);printf("Branch %d: %d independently driveable samples, max lift %.2f\n",k,samples,lift);}
+ for(int i=0;i<dtN;i++)if(dtObj[i].type==DT_PARKED){DTObject *o=&dtObj[i];Car c={.x=o->x,.z=o->z,.y=o->y,.vx=-o->nx*10,.vz=-o->nz*10,.cr=1.2,.isPlayer=1,.idx=dtIndex(.75f)};float x=o->x,z=o->z;dtCollide(&c);assert(hypotf(o->x-x,o->z-z)>.1f);assert(!o->broken);assert(hypotf(c.vx,c.vz)<10);break;}
+ printf("Parked vehicle moves and reduces speed without disappearing\n");
+ for(int k=0;k<DT_BRANCHES;k++)if(k==1||k==3||k==4){int lip=0;float peak=0;for(int i=0;i<npts;i++){float f=(float)i/npts,off=dtBranchOff(k,f);if(fabsf(off)<7)continue;float x=roadX[i]+nrmX[i]*off,z=roadZ[i]+nrmZ[i]*off;peak=fmaxf(peak,dtSurface(i,x,z)-roadH[i]);if(dtRampLip(i,x,z))lip++;}assert(lip>0&&peak>1.5f);printf("Ramp %d: %d lip samples, peak %.2f m\n",k,lip,peak);}
+ assert(count[DT_TRUCK]==2&&count[DT_PARKED]==5&&count[DT_GASCANOPY]==1&&count[DT_GASPUMP]==3);
  for(int i=0;i<12;i++){skyC[i]=cos(i*6.283185/12)*4096;skyS[i]=sin(i*6.283185/12)*4096;}
  for(int level=0;level<4;level++){int worst=0;perfLevel=level;for(int i=0;i<npts;i++){camXi=roadX[i];camZi=roadZ[i];verts=polys=0;dtDrawSky(camXi,camZi);dtDrawRoad();dtDrawScene();if(polys>worst)worst=polys;}printf("LOD %d worst map-only polygons, no frustum reject: %d\n",level,worst);}
  texDefs[0]=(TexDef){dtAsphalt,64,64};dtRoadTexture(1);dtRoadTexture(0);assert(textureWrites==2);printf("Texture slot round-trip test passed\n");return 0;}

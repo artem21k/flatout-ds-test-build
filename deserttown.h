@@ -1,8 +1,8 @@
-/* V8: Desert Town. Included after drawGantry(), all renderer helpers are available.
+/* V9: Desert Town. Included after drawGantry(), all renderer helpers are available.
    Uses existing DS texture slots. World props are generated once, then culled.
    Coarse collisions are local oriented boxes, not a per-triangle physics mesh. */
 #pragma once
-#define DT_MAXOBJ 320
+#define DT_MAXOBJ 400
 #define DT_MESA 0
 #define DT_STORE 1
 #define DT_WARE 2
@@ -21,9 +21,13 @@
 #define DT_ROCK 15
 #define DT_MESH 16
 #define DT_TIRE 17
+#define DT_PARKED 18
+#define DT_GASPUMP 19
+#define DT_GASCANOPY 20
 
 typedef struct {
     float x,z,y,nx,nz,hx,hz,h;
+    float homeX,homeZ;
     int ix,iz,nnx,nnz,tx,ty,tz,ihx,ihz,ih;
     unsigned char type,side,variant,broken,solid,fragile;
     int brokenAt;
@@ -31,7 +35,9 @@ typedef struct {
 static DTObject dtObj[DT_MAXOBJ];
 static int dtN,dtTexOn;
 static int dtPole[48],dtNPole;
-static unsigned char dtDirtSeg[MAXPTS],dtRoadVis[MAXPTS];
+static unsigned char dtDirtSeg[MAXPTS],dtRoadVis[MAXPTS],dtBranchMask[MAXPTS];
+static float dtBranchO[DT_BRANCHES][MAXPTS],dtBranchH[DT_BRANCHES][MAXPTS];
+static float dtBranchX[DT_BRANCHES][MAXPTS],dtBranchZ[DT_BRANCHES][MAXPTS];
 static short dtShoulderV[MAXPTS][8][3];
 #define DT_GRID 24
 static short dtGridHead[DT_GRID*DT_GRID],dtGridNext[DT_MAXOBJ];
@@ -49,14 +55,66 @@ static void dtRoadTexture(int active)
     vramRestorePrimaryBanks(old); dtTexOn=active; curTex=-1;
 }
 static int dtIndex(float f){ int i=(int)(f*npts+0.5f); while(i>=npts)i-=npts; while(i<0)i+=npts; return i; }
+static float dtLocal(int i,float x,float z,float *lat,float *base){
+    int j=(i+1)%npts;float dx=roadX[j]-roadX[i],dz=roadZ[j]-roadZ[i];
+    float t=((x-roadX[i])*dx+(z-roadZ[i])*dz)/seg2[i];
+    if(t>1.0f){i=j;j=(i+1)%npts;}else if(t<0){j=i;i=(i+npts-1)%npts;}
+    dx=roadX[j]-roadX[i];dz=roadZ[j]-roadZ[i];
+    t=dtClamp01(((x-roadX[i])*dx+(z-roadZ[i])*dz)/seg2[i]);
+    *lat=(x-roadX[i]-dx*t)*nrmX[i]+(z-roadZ[i]-dz*t)*nrmZ[i];
+    *base=roadH[i]+(roadH[j]-roadH[i])*t;
+    return (i+t)/npts;
+}
+static float dtStationDistance2(int i,float x,float z,float best){
+    unsigned mask=dtBranchMask[i];int k;
+    for(k=0;mask&&k<DT_BRANCHES;k++)if(mask&(1<<k)){
+        float dx=dtBranchX[k][i]-x,dz=dtBranchZ[k][i]-z,v=dx*dx+dz*dz+3.24f;
+        if(v<best)best=v;
+    }return best;
+}
+static int dtNearBranch(int i){return dtBranchMask[i]||dtBranchMask[(i+1)%npts]||dtBranchMask[(i+npts-1)%npts];}
+static float dtSurface(int i,float x,float z){
+    float lat,y,f=dtLocal(i,x,z,&lat,&y),out=dtBaseY(f,y,lat);int k;
+    /* The ramp surface is also the collision surface, with a short side slope. */
+    if(!dtNearBranch(i))return out;
+    for(k=0;k<DT_BRANCHES;k++){
+        float t=f*npts;int n=(int)t;if(n>=npts)n=npts-1;t-=n;int j=(n+1)%npts;
+        if(!( (dtBranchMask[n]|dtBranchMask[j])&(1<<k)))continue;
+        float off=dtBranchO[k][n]+(dtBranchO[k][j]-dtBranchO[k][n])*t;
+        float lift=dtBranchH[k][n]+(dtBranchH[k][j]-dtBranchH[k][n])*t,dist=fabsf(lat-off);
+        if(fabsf(off)>2 && lift>0 && dist<5.5f){float a=dtClamp01((5.5f-dist)/1.5f);out=fmaxf(out,dtBaseY(f,y,lat)+lift*a);}
+    }return out;
+}
+static int dtRampLip(int i,float x,float z){
+    float lat,y,f=dtLocal(i,x,z,&lat,&y);int k;for(k=0;k<DT_BRANCHES;k++){
+        float off=dtBranchOff(k,f);if(fabsf(off)>5 && fabsf(lat-off)<4.5f && dtBranchLift(k,f-.003f)>0.3f && dtBranchLift(k,f+.003f)<dtBranchLift(k,f-.003f))return 1;
+    }return 0;
+}
+static float dtSegmentDist2(float x,float z,float ax,float az,float bx,float bz){
+    float dx=bx-ax,dz=bz-az,den=dx*dx+dz*dz,t=den>.0001f?dtClamp01(((x-ax)*dx+(z-az)*dz)/den):0.0f;
+    dx=x-ax-dx*t;dz=z-az-dz*t;return dx*dx+dz*dz;
+}
+static float dtLaneDistance2(int i,float x,float z){
+    int d,k;float best=1.0e20f;
+    for(d=-2;d<=2;d++){
+        int n=(i+npts+d)%npts,j=(n+1)%npts;
+        float v=dtSegmentDist2(x,z,roadX[n],roadZ[n],roadX[j],roadZ[j]);if(v<best)best=v;
+        for(k=0;k<DT_BRANCHES;k++){
+            if(!((dtBranchMask[n]|dtBranchMask[j])&(1<<k)))continue;
+            v=dtSegmentDist2(x,z,dtBranchX[k][n],dtBranchZ[k][n],dtBranchX[k][j],dtBranchZ[k][j]);
+            /* Branches have 4m half-width, main road 6m. */
+            v+=3.24f;if(v<best)best=v;
+        }
+    }return best;
+}
 static float dtGroundNear(float x,float z)
 {
     int k,j,i,best=0; float bd=1.0e20f;
     for(k=0;k<npts;k+=7){float dx=x-roadX[k],dz=z-roadZ[k],d=dx*dx+dz*dz;if(d<bd){bd=d;best=k;}}
     j=best;
     for(k=-7;k<=7;k++){i=(j+k+npts)%npts;{float dx=x-roadX[i],dz=z-roadZ[i],d=dx*dx+dz*dz;if(d<bd){bd=d;best=i;}}}
-    if(bd>400.0f)return 0.0f;
-    return terrH(best,x,z);
+    if(bd>65.0f*65.0f)return 0.0f;
+    return dtSurface(best,x,z);
 }
 /* Avoid putting a wall or building on an unrelated branch of the loop. */
 static int dtClear(float x,float z,float nx,float nz,float hx,float hz)
@@ -65,6 +123,11 @@ static int dtClear(float x,float z,float nx,float nz,float hx,float hz)
         float dx=roadX[j]-x,dz=roadZ[j]-z;
         float a=dx*nx+dz*nz,b=dx*nz-dz*nx;
         if(fabsf(a)<hx+HALFW+1.2f && fabsf(b)<hz+HALFW+1.2f) return 0;
+        for(int k=0;k<DT_BRANCHES;k++){float off=dtBranchOff(k,(float)j/npts);if(fabsf(off)<1)continue;
+            dx=roadX[j]+off*nrmX[j]-x;dz=roadZ[j]+off*nrmZ[j]-z;
+            a=dx*nx+dz*nz;b=dx*nz-dz*nx;
+            if(fabsf(a)<hx+5.2f && fabsf(b)<hz+5.2f)return 0;
+        }
     } return 1;
 }
 static void dtAdd(float f,int side,float off,float hx,float hz,float h,int type,int variant,int solid,int fragile)
@@ -72,10 +135,10 @@ static void dtAdd(float f,int side,float off,float hx,float hz,float h,int type,
     int i=dtIndex(f); float nx=nrmX[i],nz=nrmZ[i],x=roadX[i]+nx*off*side,z=roadZ[i]+nz*off*side;
     DTObject *o;
     if(dtN>=DT_MAXOBJ)return;
-    if(solid && !fragile && !dtClear(x,z,nx,nz,hx,hz))return;
+    if(solid && !fragile && !(type==DT_TRUCK && variant==1) && !dtClear(x,z,nx,nz,hx,hz))return;
     o=&dtObj[dtN++]; memset(o,0,sizeof(*o));
-    o->x=x;o->z=z;o->nx=nx;o->nz=nz;o->hx=hx;o->hz=hz;o->h=h;
-    o->y=terrH(i,x,z);o->ix=(int)(x*16);o->iz=(int)(z*16);o->nnx=(int)(nx*4096);o->nnz=(int)(nz*4096);
+    o->x=x;o->z=z;o->homeX=x;o->homeZ=z;o->nx=nx;o->nz=nz;o->hx=hx;o->hz=hz;o->h=h;
+    o->y=(type==DT_TRUCK&&variant==1)?roadH[i]:dtSurface(i,x,z);o->ix=(int)(x*16);o->iz=(int)(z*16);o->nnx=(int)(nx*4096);o->nnz=(int)(nz*4096);
     o->tx=floattof32(x);o->ty=floattof32(o->y);o->tz=floattof32(z);
     o->type=type;o->side=(side>0);o->variant=variant;o->solid=solid;o->fragile=fragile;
     o->ihx=(int)(hx*1024);o->ihz=(int)(hz*1024);o->ih=(int)(h*1024);
@@ -87,21 +150,30 @@ static void dtBuild(void)
     int k,i; dtN=0;dtNPole=0;
     for(i=0;i<DT_GRID*DT_GRID;i++)dtGridHead[i]=-1;
     for(i=0;i<npts;i++){
+        dtBranchMask[i]=0;
+        for(k=0;k<DT_BRANCHES;k++){
+            float f=(float)i/npts,a=dtBranchOff(k,f);dtBranchO[k][i]=a;dtBranchH[k][i]=dtBranchLift(k,f);
+            dtBranchX[k][i]=roadX[i]+nrmX[i]*a;dtBranchZ[k][i]=roadZ[i]+nrmZ[i]*a;
+            if(fabsf(a)>.05f)dtBranchMask[i]|=1<<k;
+        }
+    }
+    for(i=0;i<npts;i++){
         int j=(i+1)%npts,sd,v;float cx=(roadX[i]+roadX[j])*.5f,cz=(roadZ[i]+roadZ[j])*.5f;
         dtDirtSeg[i]=(unsigned char)dtDirt((float)i/npts);
         for(sd=0;sd<2;sd++)for(v=0;v<4;v++){
             int n=(v<2)?i:j,outer=(v==1||v==2),q=sd*4+v;
-            float off=(outer?15.0f:HALFW)*(sd?1.0f:-1.0f);
-            dtShoulderV[i][q][0]=(short)((roadX[n]+nrmX[n]*off-cx)*1024);
-            dtShoulderV[i][q][1]=(short)(outer?-160:(roadH[n]-.025f)*1024);
-            dtShoulderV[i][q][2]=(short)((roadZ[n]+nrmZ[n]*off-cz)*1024);
+            float off=(outer?(dtCliff((float)n/npts)?dtCliffOff((float)n/npts,sd)+5.0f:46.0f):HALFW)*(sd?1.0f:-1.0f);
+            dtShoulderV[i][q][0]=(short)((roadX[n]+nrmX[n]*off-cx)*512);
+            dtShoulderV[i][q][1]=(short)((dtBaseY((float)n/npts,roadH[n],off)-.055f)*512);
+            dtShoulderV[i][q][2]=(short)((roadZ[n]+nrmZ[n]*off-cz)*512);
         }
     }
     /* Repeated sandstone escarpments: outside the hairpin, the descent, the dirt canyon,
        and behind both industrial areas. No random scatter on the racing line. */
     for(k=0;k<48;k++){
         float f=(float)k/48.0f; int town=f>=0.55f&&f<0.85f;
-        int side=(k&1)?1:-1; float off=town?37.0f:22.0f+(k%4)*2.0f;
+        int side=(k&1)?1:-1; float off=town?48.0f:30.0f+(k%4)*2.0f;
+        if(dtCliff(f))continue;
         dtAdd(f,side,off,9.0f+(k%3)*2.0f,11.0f+(k%4)*1.8f,13.0f+(k%5)*3.0f,DT_MESA,k,1,0);
         if(!town && (k%3)!=1)dtAdd(f,-side,off+3.0f,10.0f,12.0f,16.0f+(k%4)*3.0f,DT_MESA,k+7,1,0);
         if(!town && (k%4)==1)dtAdd(f,side,off+13.0f,5.5f,6.0f,25.0f,DT_MESA,k+13,1,0);
@@ -116,13 +188,20 @@ static void dtBuild(void)
     for(k=0;k<16;k++){
         float f=.553f+.017f*k; int side=(k&1)?1:-1;
         int type=(k>=8)?DT_WARE:DT_STORE;
-        dtAdd(f,side,12.7f+(k%3)*1.3f,5.0f+(k%2)*1.5f,8.0f,3.8f+(k%3)*.8f,type,k,1,0);
-        if(k%3!=1)dtAdd(f,-side,15.5f,6.0f,8.5f,5.2f,type,k+17,1,0);
+        if(k<3 && k!=0)continue;
+        dtAdd(f,side,(f>.69f&&side<0)?44.0f:15.5f+(k%3)*1.3f,5.0f+(k%2)*1.5f,9.0f,6.3f+(k%3)*1.2f,type,k,1,0);
+        if(k%3!=1)dtAdd(f,-side,(f>.69f&&side>0)?46.0f:17.5f,6.0f,9.5f,8.0f,type,k+17,1,0);
+    }
+    for(k=0;k<6;k++){
+        float f=.735f+k*.019f;
+        dtAdd(f,1,13.5f,4.4f,12.0f,8.0f+(k%3)*1.4f,DT_WARE,30+k,1,0);
+        dtAdd(f,-1,46.5f,5.1f,11.5f,9.0f+(k%2)*1.5f,DT_WARE,40+k,1,0);
+        if(k<4)dtAdd(f,-1,10.0f,2.4f,9.0f,7.5f,DT_STORE,50+k,1,0);
     }
     dtAdd(.556f,1,20,3.0f,3.0f,16.0f,DT_TOWER,0,1,0);
     dtAdd(.715f,-1,21,3.0f,3.0f,14.0f,DT_TOWER,1,1,0);
-    dtAdd(.690f,1,22,6.0f,13.0f,7.0f,DT_WARE,22,1,0);
-    dtAdd(.820f,1,14,4.8f,8.0f,6.0f,DT_WARE,25,1,0);
+    dtAdd(.690f,1,22,6.0f,13.0f,10.0f,DT_WARE,22,1,0);
+    dtAdd(.820f,1,14,4.8f,8.0f,8.5f,DT_WARE,25,1,0);
     dtAdd(.417f,-1,10.8f,3.3f,5.0f,3.5f,DT_SHED,3,1,0);
     dtAdd(.471f,1,13.0f,4.0f,4.8f,3.0f,DT_SHED,5,1,0);
     /* Junkyard entrance in the video: loose tyres, chain-link panels and boxes. */
@@ -132,12 +211,18 @@ static void dtBuild(void)
         dtAdd(f,1,7.4f+(k%2),.65f,.65f,.35f,DT_TIRE,k,1,1);
     }
     for(k=0;k<6;k++)dtAdd(.752f+k*.011f,(k&1)?1:-1,7.6f,.18f,1.8f,1.65f,DT_MESH,k,1,1);
-    dtAdd(.756f,1,8.3f,1.1f,3.2f,1.9f,DT_TRUCK,1,1,0);
+    dtAdd(.589f,1,11.0f,1.25f,3.8f,2.4f,DT_TRUCK,1,1,0);
     dtAdd(.806f,-1,8.4f,1.1f,3.0f,2.2f,DT_TRUCK,2,1,0);
+    for(k=0;k<5;k++)dtAdd(.741f+k*.016f,1,8.0f+(k%2)*1.1f,1.0f,2.2f,1.35f,DT_PARKED,k,1,1);
+    /* Fence lies across the optional left path, not the main road. */
+    dtAdd(.741f,-1,20.0f,3.6f,.22f,1.7f,DT_FENCE,19,1,1);
+    dtAdd(.852f,1,14.0f,5.0f,7.0f,5.1f,DT_GASCANOPY,0,1,1);
+    for(k=0;k<3;k++)dtAdd(.846f+.004f*k,1,10.2f,.50f,.40f,1.75f,DT_GASPUMP,k,1,1);
+    dtAdd(.884f,-1,13,1.0f,4.0f,4.8f,DT_BILLBOARD,2,1,1);
     /* Guardrails and wooden fences. Each short piece can detach independently. */
     for(k=0;k<34;k++){
         float f=.025f+k*.027f; int side=(k&2)?1:-1;
-        if(f>.55f&&f<.84f)continue;
+        if((f>.38f&&f<.52f)||(f>.55f&&f<.84f)||(f>.89f&&f<.96f))continue;
         dtAdd(f,side,7.5f,.15f,3.0f,.95f,DT_RAIL,k,1,1);
         if(k%3==0)dtAdd(f+.005f,side,8.5f,.22f,2.1f,1.1f,DT_FENCE,k,1,1);
     }
@@ -171,9 +256,16 @@ static void dtCollide(Car *c)
         if(pa<=0||pb<=0)continue;
         if(pa<pb){float sg=a<0?-1.0f:1.0f;nx=o->nx*sg;nz=o->nz*sg;}else{float sg=b<0?-1.0f:1.0f;nx=o->nz*sg;nz=-o->nx*sg;}
         vn=c->vx*nx+c->vz*nz;
+        if(o->type==DT_PARKED){
+            if(vn<-0.5f){float dx2=o->x-o->homeX-nx*fminf(1.0f,-vn*.045f),dz2=o->z-o->homeZ-nz*fminf(1.0f,-vn*.045f);
+                float len2=dx2*dx2+dz2*dz2;if(len2>6.25f){float a=2.5f/sqrtf(len2);dx2*=a;dz2*=a;}
+                o->x=o->homeX+dx2;o->z=o->homeZ+dz2;o->tx=floattof32(o->x);o->tz=floattof32(o->z);o->ix=(int)(o->x*16);o->iz=(int)(o->z*16);
+                c->vx*=.86f;c->vz*=.86f;
+            }continue;
+        }
         if(o->fragile){
             if(vn<-2.0f || c->vx*c->vx+c->vz*c->vz>16.0f){
-                o->broken=1;o->brokenAt=frameNo;c->vx*=.94f;c->vz*=.94f;
+                o->broken=1;o->brokenAt=frameNo;{float slow=o->type==DT_CRATE?.99f:o->type==DT_GASPUMP?.91f:.94f;c->vx*=slow;c->vz*=slow;}
                 if(c->isPlayer||inView(o->ix>>4,o->iz>>4,6))spawnPart(PT_DUST,o->x,o->y+.6f,o->z,c->vx*.2f,1.5f,c->vz*.2f,.75f);
                 continue;
             }
@@ -182,6 +274,12 @@ static void dtCollide(Car *c)
         if(vn<0.0f){c->vx-=1.2f*vn*nx;c->vz-=1.2f*vn*nz;
             if(vn<-5.0f){hitSrc=SRC_WALL;hitFx(c,(-vn-4.0f)*.35f,-nx,-nz);}
         }
+      }
+    }
+    {float lat,y,f=dtLocal(c->idx,c->x,c->z,&lat,&y);
+      if(dtCliff(f)){int side=lat<0?-1:1;float limit=dtCliffOff(f,side)-c->cr;
+        if(fabsf(lat)>limit && fabsf(lat)<limit+10){float nx=nrmX[c->idx]*side,nz=nrmZ[c->idx]*side,pen=fabsf(lat)-limit,vn=c->vx*nx+c->vz*nz;
+          c->x-=nx*pen;c->z-=nz*pen;if(vn>0){c->vx-=1.15f*vn*nx;c->vz-=1.15f*vn*nz;if(vn>5){hitSrc=SRC_WALL;hitFx(c,(vn-4)*.35f,nx,nz);}}}
       }
     }
 }
@@ -258,7 +356,10 @@ static void dtDrawObject(const DTObject *o,int low)
     glPushMatrix();mtxT(o->tx,o->ty,o->tz);mtxS(inttof32(4),inttof32(4),inttof32(4));
     if(o->broken){
         int t=frameNo-o->brokenAt,dx=(t<15?t:15)*side*65;
-        if(o->type==DT_POLE)dtBox(o,dx,170,0,220,120,2850,91,65,44,TX_WHITE);
+        if(o->type==DT_GASCANOPY){dtBox(o,dx,240,0,hx,180,hz,148,67,43,TX_WHITE);}
+        else if(o->type==DT_BILLBOARD){dtBox(o,dx,180,0,h/3,110,hz,70,103,121,TX_WALL);}
+        else if(o->type==DT_CRATE){dtBox(o,dx,100,0,hx,65,hz,165,119,76,TX_WHITE);}
+        else if(o->type==DT_POLE)dtBox(o,dx,170,0,220,120,2850,91,65,44,TX_WHITE);
         else if(o->type==DT_FENCE||o->type==DT_RAIL||o->type==DT_MESH)dtBox(o,dx,150,0,250,90,hz,134,118,93,TX_WHITE);
         else dtBox(o,dx,160,300,hx>1000?1000:hx,130,hz>1700?1700:hz,123,95,63,TX_WHITE);
         glPopMatrix(1);return;
@@ -278,6 +379,7 @@ static void dtDrawObject(const DTObject *o,int low)
         {int a,b;for(a=-1;a<=1;a+=2)for(b=-1;b<=1;b+=2)dtBox(o,a*1650,(h-3000)/2,b*1650,160,(h-3000)/2,160,91,75,60,TX_WHITE);}
         break;
     case DT_FENCE:case DT_RAIL:
+        if(o->type==DT_FENCE && o->variant==19){dtBox(o,0,h/2,0,hx,h/2,hz,115,84,54,TX_WHITE);break;}
         dtBox(o,0,h*3/4,0,115,100,hz,o->type==DT_RAIL?159:135,o->type==DT_RAIL?155:91,o->type==DT_RAIL?144:55,TX_WHITE);
         dtBox(o,0,h/2,-hz+200,165,h/2,150,94,79,61,TX_WHITE);
         dtBox(o,0,h/2,hz-200,165,h/2,150,94,79,61,TX_WHITE);break;
@@ -311,6 +413,18 @@ static void dtDrawObject(const DTObject *o,int low)
         dtBox(o,0,h/2,0,230,h/2,230,89,115,58,TX_WHITE);
         dtBox(o,560,h*2/3,0,170,h/5,170,89,115,58,TX_WHITE);
         dtBox(o,280,h/2,0,420,160,170,89,115,58,TX_WHITE);break;
+    case DT_PARKED:
+        dtBox(o,0,225,0,hx*9/10,200,hz*4/5,39,40,42,TX_WHITE);
+        dtBox(o,0,520,0,hx,350,hz,100+(o->variant%3)*36,90+(o->variant%2)*45,110,TX_WHITE);
+        dtBox(o,0,1120,0,hx*3/4,280,hz/2,51,65,73,TX_WHITE);
+        break;
+    case DT_GASPUMP:
+        dtBox(o,0,h/2,0,hx,h/2,hz,175,52,36,TX_WHITE);
+        dtBox(o,0,h*3/4,hz+25,hx*3/4,h/6,28,215,209,173,TX_WHITE);break;
+    case DT_GASCANOPY:
+        dtBox(o,0,h-300,0,hx,300,hz,195,71,45,TX_WHITE);
+        for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2)dtBox(o,a*(hx-400),h/2,b*(hz-500),180,h/2,180,165,156,139,TX_WHITE);
+        break;
     case DT_TRUCK:
         dtBox(o,0,640,0,hx,500,hz,96,85,77,TX_WHITE);
         dtBox(o,0,1450,hz*2/3,hx,800,hz/3,139,137,118,TX_WALL);
@@ -344,7 +458,7 @@ static int dtCost(const DTObject *o,int low)
 {
     if(o->broken)return 5;
     if(low&&(o->type==DT_MESA||o->type==DT_ROCK||o->type==DT_STORE||o->type==DT_WARE||o->type==DT_SHED))return 5;
-    switch(o->type){case DT_MESA:case DT_ROCK:return 11;case DT_ARCH:return 5;case DT_STORE:case DT_WARE:return 16;case DT_SHED:return 10;case DT_TOWER:return 30;case DT_FENCE:case DT_RAIL:case DT_CACTUS:case DT_TRUCK:case DT_BILLBOARD:return 15;case DT_SIGN:return 12;case DT_MESH:return 18;case DT_POLE:return 10;default:return 5;}
+    switch(o->type){case DT_MESA:case DT_ROCK:return 11;case DT_ARCH:return 5;case DT_STORE:case DT_WARE:return 16;case DT_SHED:return 10;case DT_TOWER:return 30;case DT_FENCE:case DT_RAIL:case DT_CACTUS:case DT_TRUCK:case DT_BILLBOARD:return 15;case DT_PARKED:return 15;case DT_GASPUMP:return 10;case DT_GASCANOPY:return 25;case DT_SIGN:return 12;case DT_MESH:return 18;case DT_POLE:return 10;default:return 5;}
 }
 static void dtDrawScene(void)
 {
@@ -364,13 +478,56 @@ static void dtDrawScene(void)
 static void dtShoulders(int i)
 {
     int v,town=i>npts*55/100&&i<npts*85/100;
-    useTex(town?TX_WALL:TX_SAND);glPushMatrix();mtxT(segTx[i],0,segTz[i]);mtxS(inttof32(4),inttof32(4),inttof32(4));
+    useTex(town?TX_WALL:TX_SAND);glPushMatrix();mtxT(segTx[i],0,segTz[i]);mtxS(inttof32(8),inttof32(8),inttof32(8));
     glBegin(QUADS_MODE);glColor3b(town?189:222,town?170:176,town?144:111);
     for(v=0;v<8;v++){
         const short *p=dtShoulderV[i][v];int q=v&3;
         tv((q==1||q==2)?1020:0,(q>=2)?1020:0,p[0],p[1],p[2]);
     }
     glEnd();glPopMatrix(1);
+}
+/* Render alternative strips and a continuous cliff face along the actual path.
+   Local vertices share exact endpoints with adjacent segments, no separated rocks. */
+static void dtStripV(int i,int n,float off,float y,int u,int v){
+    int j=(i+1)%npts;float cx=(roadX[i]+roadX[j])*.5f,cz=(roadZ[i]+roadZ[j])*.5f;
+    tv(u,v,(int)((roadX[n]+nrmX[n]*off-cx)*512), (int)(y*512),(int)((roadZ[n]+nrmZ[n]*off-cz)*512));
+}
+static void dtBranchDraw(int i){
+    int j=(i+1)%npts,k;float f=(float)i/npts,g=(float)j/npts;
+    unsigned mask=dtBranchMask[i]|dtBranchMask[j];if(!mask)return;
+    for(k=0;k<DT_BRANCHES;k++){
+        if(!(mask&(1<<k)))continue;
+        float a=dtBranchO[k][i],b=dtBranchO[k][j],ya=dtLaneY(k,f,roadH[i],a)+.025f,yb=dtLaneY(k,g,roadH[j],b)+.025f;
+        if(fabsf(a)<.2f&&fabsf(b)<.2f)continue;
+        useTex(k==0?TX_ROAD_DIRT:(k==3?TX_WALL:TX_ROAD_SAND));
+        glPushMatrix();mtxT(segTx[i],0,segTz[i]);mtxS(inttof32(8),inttof32(8),inttof32(8));
+        glBegin(QUADS_MODE);glColor3b(k==3?160:255,k==3?162:255,k==3?156:255);
+        dtStripV(i,i,a-4,dtLaneY(k,f,roadH[i],a-4)+.025f,0,0);dtStripV(i,i,a+4,dtLaneY(k,f,roadH[i],a+4)+.025f,1020,0);
+        dtStripV(i,j,b+4,dtLaneY(k,g,roadH[j],b+4)+.025f,1020,512);dtStripV(i,j,b-4,dtLaneY(k,g,roadH[j],b-4)+.025f,0,512);
+        if(dtBranchLift(k,f)>0||dtBranchLift(k,g)>0){int sd;glColor3b(112,106,97);
+            for(sd=-1;sd<=1;sd+=2){float aa=a+sd*4,bb=b+sd*4;
+                dtStripV(i,i,aa,dtLaneY(k,f,roadH[i],aa),0,0);dtStripV(i,j,bb,dtLaneY(k,g,roadH[j],bb),1020,0);
+                dtStripV(i,j,b+sd*5.5f,dtBaseY(g,roadH[j],b+sd*5.5f),1020,512);dtStripV(i,i,a+sd*5.5f,dtBaseY(f,roadH[i],a+sd*5.5f),0,512);
+            }
+        }
+        if((k==1||k==3||k==4)&&(dtBranchLift(k,f)>.15f||dtBranchLift(k,g)>.15f)){
+            glEnd();useTex(TX_WHITE);glBegin(QUADS_MODE);glColor3b(108,108,101);
+            float w=.09f;for(int q=-1;q<=1;q++){float aa=a+q*2.2f,bb=b+q*2.2f;
+                dtStripV(i,i,aa-w,dtLaneY(k,f,roadH[i],aa-w)+.065f,8,8);dtStripV(i,i,aa+w,dtLaneY(k,f,roadH[i],aa+w)+.065f,8,8);
+                dtStripV(i,j,bb+w,dtLaneY(k,g,roadH[j],bb+w)+.065f,8,8);dtStripV(i,j,bb-w,dtLaneY(k,g,roadH[j],bb-w)+.065f,8,8);}
+        }glEnd();glPopMatrix(1);(void)ya;(void)yb;
+    }
+}
+static void dtCliffDraw(int i){
+    int j=(i+1)%npts,sd;float f=(float)i/npts,g=(float)j/npts;
+    if(!dtCliff(f)&&!dtCliff(g))return;
+    useTex(TX_SAND);glPushMatrix();mtxT(segTx[i],0,segTz[i]);mtxS(inttof32(8),inttof32(8),inttof32(8));glBegin(QUADS_MODE);
+    for(sd=-1;sd<=1;sd+=2){float a=sd*dtCliffOff(f,sd),b=sd*dtCliffOff(g,sd),ya=dtBaseY(f,roadH[i],a)-.15f,yb=dtBaseY(g,roadH[j],b)-.15f,ha=dtCliff(f)?dtCliffTop(f,sd):0.0f,hb=dtCliff(g)?dtCliffTop(g,sd):0.0f;
+        /* Lower and upper sloped bands overlap with adjacent segments exactly. */
+        glColor3b(157,84,46);dtStripV(i,i,a,ya,0,1020);dtStripV(i,j,b,yb,1020,1020);dtStripV(i,j,b+sd*1.0f,yb+hb*.44f,1020,0);dtStripV(i,i,a+sd*1.0f,ya+ha*.44f,0,0);
+        glColor3b(194,112,66);dtStripV(i,i,a+sd*1.0f,ya+ha*.44f,0,1020);dtStripV(i,j,b+sd*1.0f,yb+hb*.44f,1020,1020);dtStripV(i,j,b+sd*4.0f,yb+hb,1020,0);dtStripV(i,i,a+sd*4.0f,ya+ha,0,0);
+        glColor3b(183,119,75);dtStripV(i,i,a+sd*4,ya+ha,0,0);dtStripV(i,j,b+sd*4,yb+hb,1020,0);dtStripV(i,j,b+sd*13,yb+hb-1.5f,1020,1020);dtStripV(i,i,a+sd*13,ya+ha-1.5f,0,1020);
+    }glEnd();glPopMatrix(1);
 }
 /* Paint zebra crossings and the grated industrial ramp directly on the road mesh. */
 static void dtRoadBands(int i,int grate)
@@ -395,15 +552,14 @@ static void dtDrawRoad(void)
     for(pass=0;pass<2;pass++)for(i=0;i<npts;i++){
         int dx=iabs(segCx[i]-camXi),dz=iabs(segCz[i]-camZi),near=dx<45&&dz<45;
         if((pass==0)!=near||dx>=far||dz>=far||!inView(segCx[i],segCz[i],18)||count>=limit)continue;
-        dtRoadVis[i]=1;count++;dtShoulders(i);
+        dtRoadVis[i]=1;count++;dtShoulders(i);dtBranchDraw(i);dtCliffDraw(i);
     }
     for(pass=0;pass<2;pass++){
         useTex(pass?TX_ROAD_DIRT:TX_ROAD_SAND);
         for(i=1;i<npts;i++)if(dtRoadVis[i]&&dtDirtSeg[i]==pass)drawRoadSeg(i);
     }
     for(i=1;i<npts;i++)if(dtRoadVis[i]){
-        if(i*1000>=766*npts && i*1000<784*npts)dtRoadBands(i,1);
-        else if(i==dtIndex(.562f)||i==dtIndex(.651f)||i==dtIndex(.728f))dtRoadBands(i,0);
+        if(i==dtIndex(.562f)||i==dtIndex(.651f)||i==dtIndex(.728f))dtRoadBands(i,0);
     }
     if(dtRoadVis[0]){useTex(TX_START);drawRoadSeg(0);}
 }

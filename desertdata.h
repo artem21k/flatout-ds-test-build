@@ -1,7 +1,7 @@
-/* V8 Desert Town: approximate route traced from supplied overhead image. */
+/* V9 Desert Town: approximate route traced from supplied overhead image. */
 #pragma once
 #define DT_TRACK_DEF { 52, { {26.000f,107.250f},{29.250f,50.700f},{33.800f,31.850f},{22.750f,13.000f},{2.600f,-1.950f},{-20.800f,-6.500f},{-47.450f,-0.650f},{-67.600f,13.000f},{-79.950f,35.750f},{-85.800f,65.000f},{-82.550f,138.450f},{-81.250f,174.200f},{-84.500f,201.500f},{-94.250f,226.200f},{-113.100f,245.700f},{-139.100f,254.150f},{-165.100f,250.250f},{-184.600f,237.900f},{-196.300f,219.700f},{-202.150f,191.100f},{-200.200f,156.000f},{-193.700f,123.500f},{-176.800f,64.350f},{-169.650f,37.050f},{-174.200f,10.400f},{-183.300f,-13.000f},{-190.450f,-38.350f},{-192.400f,-63.700f},{-189.150f,-82.550f},{-176.800f,-98.150f},{-154.700f,-105.300f},{-94.250f,-106.600f},{-64.350f,-108.550f},{-30.550f,-111.800f},{1.950f,-113.750f},{67.600f,-111.800f},{95.550f,-105.300f},{117.650f,-89.050f},{129.350f,-65.000f},{131.300f,-34.450f},{129.350f,-4.550f},{129.350f,60.450f},{131.300f,93.600f},{133.250f,126.100f},{137.800f,153.400f},{131.300f,182.000f},{117.000f,204.750f},{96.200f,219.050f},{72.800f,220.350f},{35.750f,191.100f},{26.650f,165.100f},{22.750f,135.850f} } }
-static const float dtHeights[][2] = {{0.000f,8.000f},{0.035f,8.500f},{0.085f,9.000f},{0.120f,8.800f},{0.210f,1.200f},{0.290f,0.250f},{0.360f,0.500f},{0.430f,2.500f},{0.510f,3.600f},{0.560f,4.000f},{0.640f,4.000f},{0.720f,4.400f},{0.800f,5.000f},{0.860f,3.000f},{0.930f,1.400f},{0.975f,7.000f},{1.000f,8.000f}};
+static const float dtHeights[][2] = {{0.000f,12.0f},{0.025f,9.9f},{0.050f,8.1f},{0.085f,7.1f},{0.120f,5.9f},{0.170f,1.5f},{0.210f,0.1f},{0.245f,0.3f},{0.285f,3.6f},{0.330f,6.4f},{0.350f,7.0f},{0.390f,7.0f},{0.430f,6.3f},{0.510f,5.8f},{0.550f,5.0f},{0.600f,5.0f},{0.690f,5.0f},{0.760f,5.0f},{0.850f,5.0f},{0.900f,6.1f},{0.950f,10.7f},{0.975f,12.5f},{1.000f,12.0f}};
 static float dtHeight(float s){
     unsigned i; for(i=1;i<sizeof(dtHeights)/sizeof(dtHeights[0]);i++){
         if(s<=dtHeights[i][0]){ float t=(s-dtHeights[i-1][0])/(dtHeights[i][0]-dtHeights[i-1][0]);
@@ -13,11 +13,41 @@ static float dtHeight(float s){
 }
 static int dtDirt(float s){ return s>=0.350f && s<0.550f; }
 static int dtGrate(float s){ return s>=0.766f && s<0.784f; }
-static float dtRamp(float s){
-    float t=(s-.763f)/.023f;
-    if(t<=0.0f || t>=1.0f)return 0.0f;
-    return 1.0f*(1.0f-fabsf(2.0f*t-1.0f));
+/* All alternative roads share the main route's longitudinal station index.
+   Smooth separation at the junctions. The three short ramp lanes are optional. */
+#define DT_BRANCHES 5
+static const float dtBranches[DT_BRANCHES][5]={
+    {.385f,.415f,.475f,.515f, 22.0f}, /* dirt right */
+    {.550f,.564f,.594f,.610f, 11.0f}, /* town entrance truck ramp */
+    {.697f,.730f,.804f,.840f,-20.0f}, /* left fence / warehouse street */
+    {.718f,.750f,.802f,.840f,-34.0f}, /* upper warehouse ramp */
+    {.895f,.910f,.937f,.957f, 12.0f}  /* final jump */
+};
+static float dtClamp01(float x){return x<0?0:x>1?1:x;}
+static float dtSmooth(float x){x=dtClamp01(x);return x*x*(3-2*x);}
+static float dtBranchOff(int k,float f){const float *b=dtBranches[k];
+    if(f<=b[0]||f>=b[3])return 0;
+    return b[4]*dtSmooth((f-b[0])/(b[1]-b[0]))*dtSmooth((b[3]-f)/(b[3]-b[2]));}
+static float dtBranchLift(int k,float f){float a,b,c,h;
+    if(k==1){a=.565f;b=.581f;c=.587f;h=3.2f;}
+    else if(k==3){a=.747f;b=.785f;c=.791f;h=4.0f;}
+    else if(k==4){a=.910f;b=.927f;c=.933f;h=2.7f;}
+    else return 0;
+    if(f<a||f>=c)return 0;
+    if(f<b)return h*(f-a)/(b-a);
+    return h*(1.0f-(f-b)/(c-b)); /* steep lip, car enters free fall */
 }
+static float dtBank(float f){return .12f*dtSmooth((f-.032f)/.015f)*dtSmooth((.144f-f)/.025f);}
+static float dtRamp(float f){(void)f;return 0;}
+/* Base ground follows the local road datum, including the bank. */
+static float dtBaseY(float f,float y,float lateral){
+    if(lateral>HALFW)lateral=HALFW;else if(lateral<-HALFW)lateral=-HALFW;
+    return y+dtBank(f)*lateral;
+}
+static float dtLaneY(int k,float f,float base,float lateral){return dtBaseY(f,base,lateral)+dtBranchLift(k,f);}
+static int dtCliff(float f){return f<.34f||f>.96f;}
+static float dtCliffOff(float f,int sd){(void)sd;return 15.0f+3.0f*dtSmooth((f-.16f)/.08f);}
+static float dtCliffTop(float f,int sd){return 17.0f+(float)((int)(f*100.0f+sd*3.0f)%7)*.65f;}
 static const unsigned short dtAsphalt[4096] __attribute__((aligned(4))) = {
     0xa54a,0xa52a,0xc675,0xa52a,0xa54a,0xa109,0xa529,0xa129,0xa94a,0xa109,0xa54a,0xa52a,0xa54a,0xa129,0xa129,0xa109,
     0xa108,0xa109,0xa54a,0xa129,0xa109,0xa529,0xa109,0xa52a,0xa129,0xa52a,0xa129,0xa52a,0x9d08,0xa52a,0xa529,0xa129,

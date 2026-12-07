@@ -69,9 +69,9 @@ try:
   for n in ('cars.h','skins.h','carimgs.h','carinterior.h','desertdata.h','deserttown.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
  if a.check:print('All source patterns matched; no files written.');sys.exit(0)
  if not a.staged:
-  backup=R/'before_v8';backup.mkdir(exist_ok=False)
+  backup=R/'before_v9';backup.mkdir(exist_ok=False)
   for n in outputs:
    if (R/n).exists():shutil.copy2(R/n,backup/n)
  for n,v in outputs.items():(R/n).write_text(v,encoding='utf-8')
- print('V8 applied: 21 cars, V7 bodies, engine atlas, Desert Town.')
+ print('V9 applied: 21 cars, V7 bodies, engine atlas, Desert Town branches, ramps, air nitro.')
 except (OSError,RuntimeError) as e:print('ERROR:',e,file=sys.stderr);sys.exit(1)

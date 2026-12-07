@@ -1,10 +1,10 @@
-Track: 52 controls, 364 segments, 1665.73 units, max grade 11.2%, max local road coordinate 6.74
-Objects: 271 total, 132 breakable
-type 0: 81
+Track: 52 controls, 364 segments, 1665.73 units, max grade 8.3%, max local road coordinate 6.74
+Objects: 244 total, 129 breakable
+type 0: 42
 type 1: 11
-type 2: 14
-type 3: 8
-type 4: 23
+type 2: 25
+type 3: 6
+type 4: 17
 type 5: 43
 type 6: 14
 type 7: 14
@@ -12,21 +12,37 @@ type 8: 8
 type 9: 15
 type 10: 2
 type 11: 1
-type 12: 2
-type 13: 2
+type 12: 3
+type 13: 1
 type 14: 2
 type 15: 11
 type 16: 13
 type 17: 7
-Break collision test: 132/132
+type 18: 5
+type 19: 3
+type 20: 1
+Break collision test: 129/129
 Centreline collision-free at all 364 samples
-LOD 0 worst map-only polygons, no frustum reject: 511
-LOD 1 worst map-only polygons, no frustum reject: 453
-LOD 2 worst map-only polygons, no frustum reject: 397
-LOD 3 worst map-only polygons, no frustum reject: 343
+Branch 0: no fixed obstruction (excluding intentional truck and breakables), progress test OK
+Branch 1: no fixed obstruction (excluding intentional truck and breakables), progress test OK
+Branch 2: no fixed obstruction (excluding intentional truck and breakables), progress test OK
+Branch 3: no fixed obstruction (excluding intentional truck and breakables), progress test OK
+Branch 4: no fixed obstruction (excluding intentional truck and breakables), progress test OK
+Branch 0: 37 independently driveable samples, max lift 0.00
+Branch 1: 15 independently driveable samples, max lift 2.93
+Branch 2: 42 independently driveable samples, max lift 0.00
+Branch 3: 37 independently driveable samples, max lift 3.78
+Branch 4: 16 independently driveable samples, max lift 2.51
+Parked vehicle moves and reduces speed without disappearing
+Ramp 1: 4 lip samples, peak 2.93 m
+Ramp 3: 4 lip samples, peak 3.78 m
+Ramp 4: 4 lip samples, peak 2.51 m
+LOD 0 worst map-only polygons, no frustum reject: 672
+LOD 1 worst map-only polygons, no frustum reject: 609
+LOD 2 worst map-only polygons, no frustum reject: 550
+LOD 3 worst map-only polygons, no frustum reject: 502
 Texture slot round-trip test passed
+Air nitro: delay, rate, cap, landing reset, dead car reset all pass
 
-Host C test with UBSan: passed. Frustum deliberately disabled in polygon count; excludes base ground, gantry, cars, debris, particles.
-22 anchors matched exactly once in current GitHub main.c, checked via GitHub connector.
-Python syntax, synthetic fixture idempotence, YAML syntax, bash syntax passed.
-V7 car assets byte-identical. ARM9 compilation and real DS runtime NOT tested.
+Python/YAML/shell syntax checks passed. All four car headers byte-identical to V8.
+ARM9 compiler and real DS not available.

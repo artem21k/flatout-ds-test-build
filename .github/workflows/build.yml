@@ -4,139 +4,192 @@ on:
   workflow_dispatch:
   push:
     paths:
+      - '.github/workflows/build.yml'
       - '**.c'
       - '**.h'
+      - 'install.py'
       - 'nitrofiles/**'
       - 'music/**'
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     container: devkitpro/devkitarm:20241104
-
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build NDS ROM
+      - name: Prepare and validate game sources (Car Pack V4)
         run: |
-          set -eu
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/flatout-src"
+          export GAME_SRC="$RUNNER_TEMP/flatout-src"
+          python3 - <<'PY'
+          import os, pathlib, re, shutil, subprocess, sys
+          root = pathlib.Path.cwd()
+          dst = pathlib.Path(os.environ['GAME_SRC'])
+          required = ('main.c','audio.h','textures.h','cars.h','sounds.h',
+                      'images.h','carimgs.h','maps.h','forestatlas.h',
+                      'mappics.h','menuroom.h','skins.h','drivers.h')
+          for folder in (root, root/'source'):
+              for pattern in ('*.c','*.h'):
+                  for p in sorted(folder.glob(pattern)):
+                      target = dst/p.name
+                      if p.name == 'forestmap.h':
+                          continue
+                      if target.exists() and target.read_bytes() != p.read_bytes():
+                          sys.exit(f'ERROR: Different copies of {p.name} in root and source/. Remove the stale copy.')
+                      shutil.copy2(p, target)
+          for name in required:
+              if not (dst/name).is_file():
+                  sys.exit(f'ERROR: Missing {name}')
+          def read(name):
+              return (dst/name).read_text(encoding='utf-8')
+          def write(name, data):
+              (dst/name).write_text(data, encoding='utf-8')
+          # The V4 ZIP provides three replacement headers and install.py in the repo root.
+          # Old main.c/driver/audio files are accepted; repair them only in staging.
+          patch = root/'install.py'
+          if not patch.is_file():
+              sys.exit('ERROR: V4 install.py missing. Upload all files from the V4 ZIP.')
+          subprocess.run([sys.executable, str(patch), str(dst), '--check', '--staged'], check=True)
+          subprocess.run([sys.executable, str(patch), str(dst), '--staged'], check=True)
+          cars, skins, imgs, main, drivers, audio = map(read, ('cars.h','skins.h','carimgs.h','main.c','drivers.h','audio.h'))
+          def require(pattern, source, label):
+              if not re.search(pattern, source, re.M):
+                  sys.exit(f'ERROR: Missing or mismatched V4 data: {label}. Use the V4 headers and workflow together.')
+          require(r'^\s*#define\s+NCARDEF\s+21\b', cars, '21 CarDef entries')
+          require(r'^\s*#define\s+NCARPLAY\s+20\b', cars, '20 garage entries')
+          require(r'\bSK_COUNT\s*=\s*39\b', skins, '39 skins')
+          require(r'\bimgCarBig\s*\[21\]\s*\[6784\]', imgs, 'large garage images')
+          require(r'\bimgCarSmall\s*\[21\]\s*\[1728\]', imgs, 'small garage images')
+          require(r'\bskinData\s*\[\s*id\s*-\s*64\s*\]', main, 'separate driver skin ID range')
+          require(r'\b64\s*\+\s*dv->skin\[m3\]', main, 'driver skin assignment')
+          require(r'\bcarSel\s*\+\s*1\s*\)\s*%\s*NCARPLAY', main, 'garage navigation')
+          require(r'\bMD_VEXTER_XS\b', drivers, 'expanded driver model enum')
+          require(r'\bengModel\s*\[NCARDEF\]', audio, 'engine sample mapping')
+          for name, source in [('carVmax', main), ('modelHit', main), ('engHi', audio), ('engModel', audio)]:
+              m = re.search(r'\b'+name+r'\s*\[NCARDEF\]\s*=\s*\{([^}]+)\}', source)
+              if not m or len([x for x in m.group(1).split(',') if x.strip()]) != 21:
+                  sys.exit(f'ERROR: {name} must have 21 explicit entries.')
+          speed_values = re.search(r'\bcarVmax\s*\[NCARDEF\]\s*=\s*\{([^}]+)\}', main).group(1)
+          if any(float(x.strip().rstrip('fF')) <= 0 for x in speed_values.split(',') if x.strip()):
+              sys.exit('ERROR: Non-positive maximum speed in carVmax.')
+          # Retain the original workflow's compatibility fixes, but apply them
+          # only in the temporary copy and without duplicating declarations.
+          decl = r'(?m)^\s*static\s+int\s+texId\[TX_COUNT\]\s*,\s*curTex\s*=\s*-1\s*;'
+          main, count = re.subn(decl, '', main)
+          if count != 1:
+              sys.exit(f'ERROR: Expected one texId declaration, got {count}.')
+          main, count = re.subn(r'(?m)^(static int slotId\[8\])', r'static int texId[TX_COUNT], curTex=-1;\n\1', main)
+          if count != 1:
+              sys.exit('ERROR: Could not relocate texId before skinSetSlot.')
+          main = re.sub(r'\bfp\[', 'fprops[', main)
+          maps = re.sub(r'\bfp\[', 'fprops[', read('maps.h'))
+          audio = re.sub(r'\bunsigned char engHi\[', 'u16 engHi[', audio)
+          main = main.replace('BUILD 8', 'RUN '+os.environ.get('GITHUB_RUN_NUMBER','0'))
+          write('main.c', main)
+          write('maps.h', maps)
+          write('audio.h', audio)
+          print('V4 source preflight passed: 21 models, 20 selectable, 39 skins.')
+          PY
+          sha256sum "$GAME_SRC"/{main.c,cars.h,skins.h,carimgs.h,drivers.h,audio.h}
 
-          echo "=== CLONE EXAMPLES ==="
-          REPO="https://github.com"
-          git clone --depth 1 "$REPO/devkitPro/nds-examples.git"
-
-          T=$(find nds-examples/templates -type d -name arm9 | head -n1)
-          test -n "$T"
-          cp -r "$T" proj
-
-          # Підключаємо libfilesystem та libfat для роботи NitroFS
-          sed -i 's|-lnds9|-lfilesystem -lfat -lnds9 -lm|' proj/Makefile
-
-          rm -f proj/source/*
-
-          # Перевіряємо на дублікати між коренем та source/
-          for f in *.c *.h; do
-            [ -e "$f" ] || continue
-            if [ -f "source/$f" ] && ! cmp -s "source/$f" "$f"; then
-              echo "ERROR: $f exists BOTH in source/ and in the repository root with DIFFERENT content."
-              exit 1
-            fi
-          done
-
-          # Копіюємо всі .c та .h файли
-          cp -f *.c *.h proj/source/ 2>/dev/null || true
-          cp -f source/*.c source/*.h proj/source/ 2>/dev/null || true
-
-          # Перевіряємо наявність обов'язкових файлів
-          for req in main.c audio.h textures.h cars.h sounds.h images.h carimgs.h maps.h forestatlas.h mappics.h menuroom.h skins.h drivers.h; do
-            if [ ! -f "proj/source/$req" ]; then
-              echo "ERROR: Required file $req not found in root or source/!"
-              exit 1
-            fi
-          done
-
-          # Видаляємо застарілий forestmap.h, якщо він випадково скопіювався
-          rm -f proj/source/forestmap.h
-
-          # Автоматично виправляємо порядок оголошення texId у main.c
-          sed -i 's/static int texId\[TX_COUNT\], curTex=-1;//' proj/source/main.c
-          sed -i 's/static int slotId\[8\]/static int texId[TX_COUNT], curTex=-1;\nstatic int slotId[8]/' proj/source/main.c
-
-          # Автофікс конфлікту імені fp в maps.h та переповнення engHi в audio.h
-          sed -i 's/\bfp\[/fprops[/g' proj/source/maps.h proj/source/main.c
-          sed -i 's/unsigned char engHi\[/u16 engHi[/' proj/source/audio.h
-
-          # Показуємо номер збірки в меню
-          sed -i "s/BUILD 8/RUN ${GITHUB_RUN_NUMBER:-0}/" proj/source/main.c
-
-          echo "=== FILES USED (sha1) ==="
-          ( cd proj/source && sha1sum main.c audio.h sounds.h cars.h maps.h skins.h drivers.h )
-
-          echo "=== PREPARE NITROFS MUSIC ==="
+      - name: Prepare devkitPro ARM9 project
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/devkitPro/nds-examples.git "$RUNNER_TEMP/nds-examples"
+          git -C "$RUNNER_TEMP/nds-examples" rev-parse HEAD
+          TEMPLATE=$(find "$RUNNER_TEMP/nds-examples/templates" -type d -name arm9 -print -quit)
+          test -n "$TEMPLATE"
+          cp -r "$TEMPLATE" proj
+          mkdir -p proj/source
+          find proj/source -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+          cp "$RUNNER_TEMP/flatout-src/"*.c "$RUNNER_TEMP/flatout-src/"*.h proj/source/
+          python3 - <<'PY'
+          import pathlib,re,sys
+          p=pathlib.Path('proj/Makefile')
+          s=p.read_text()
+          # Preserve the template's link flags; add missing libraries only.
+          def fix(m):
+              line=m.group(0)
+              if '-lnds9' not in line:
+                  return line
+              for lib in ('-lfilesystem','-lfat'):
+                  if lib not in line.split():
+                      line=line.replace('-lnds9',lib+' -lnds9',1)
+              if '-lm' not in line.split():
+                  line+=' -lm'
+              return line
+          s=re.sub(r'(?m)^LIBS\s*[:+?]?=.*$',fix,s)
+          if not all(x in s for x in ('-lfilesystem','-lfat','-lnds9','-lm')):
+              sys.exit('ERROR: Unexpected devkitPro template library settings.')
+          p.write_text(s)
+          PY
           mkdir -p proj/nitrofiles/music
-          if [ -d "nitrofiles/music" ]; then
-            cp -r nitrofiles/music/* proj/nitrofiles/music/
-          elif [ -d "music" ]; then
-            cp -r music/*.bin proj/nitrofiles/music/ 2>/dev/null || true
+          if [[ -d nitrofiles ]]; then
+            cp -a nitrofiles/. proj/nitrofiles/
+          elif [[ -d music ]]; then
+            shopt -s nullglob
+            files=(music/*.bin)
+            if ((${#files[@]})); then cp "${files[@]}" proj/nitrofiles/music/; fi
           fi
           ls -lh proj/nitrofiles/music/
 
-          echo "=== BUILD ARM9 ==="
+      - name: Compile ARM9
+        run: |
+          set -euo pipefail
           make -C proj TARGET=Flatout-DS clean
           make -C proj TARGET=Flatout-DS
+          test -s proj/Flatout-DS.elf
+          "$DEVKITARM/bin/arm-none-eabi-size" proj/Flatout-DS.elf
 
-          ARM9_ELF="proj/Flatout-DS.elf"
-          test -s "$ARM9_ELF"
-
-          echo "=== LOCATE ARM7 ==="
+      - name: Package NDS with ARM7 and NitroFS
+        run: |
+          set -euo pipefail
           ARM7_ELF="$DEVKITPRO/calico/bin/ds7_maine.elf"
-          if [ ! -s "$ARM7_ELF" ]; then
-            ARM7_ELF="$DEVKITPRO/libnds/default.elf"
-          fi
-          test -s "$ARM7_ELF"
-          echo "ARM7: $ARM7_ELF"
-
-          echo "=== CREATE 32x32 ICON (Flatout DS) ==="
-          python3 - <<'PY'
-          import base64
-          ICON = (
-              "Qk12AgAAAAAAAHYAAAAoAAAAIAAAACAAAAABAAQAAAAAAAACAAATCwAAEwsAABAAAAAQAAAA/wD/"
-              "AP///wDK//8AiuL/ANPu8ADX270AZKveABVv7gCGi3QAUVdUAAAb/gAOGYUAFhYiABYUAAAPAAAA"
-              "AAAAAAAMEAAAAAAAAAAAAAAAAABeyd7+8AAAAAAAAAAAAAAAGcvZiJmdmd3sEAAAAAAAABaqvIlJ"
-              "/MmIWf+ZiP/wAABTqqyNVqqru/Qbz/yF2d3hgne9iIaqcTq5Gqqqx6qqqwF3fP+Cp7gqrxqnOqtn"
-              "qnsFZ3d/knd9N38XfGqoE2psCDqnNpR3fEd/VnxnpFlcPAFqq5WEZ3xHbGZ7N3Jnf2sBaqe1VTp8"
-              "U3c3dzdzZ3d8AVOqv/kqfIJ3Z6czeWqqPACBZ3evOqv3evensn8aqR8AGBQzSIJneqq2erqsFrtf"
-              "AAz/2RgRhhEjNRZne5Ks/wAP/4gtEVEY34EVURhRIisAH/xjNRj/if8R+JiWmBYwAP/5YYGf/4yI"
-              "Ffn81gAAAAD/+WGF/ImYgR/5ycgQAAAA//kymBEZnvFf/PnJEAAAAP/5MogRhRGBX8/o2BAAAAD/"
-              "/DKIHvEVERGf6fQQAAAAj/9iiY/4EYER/8nCEAAAAI//Yx9c8R/////JlAAAAAAM/5YZ+PkZ////"
-              "/0EAAAAAAf/DMpyf////6ckgAAAAAAD/+UIVn/7//pyREAAAAAAAD/+TIhaUWIiZEQAAAAAAAACf"
-              "+TIiOIZoMRAAAAAAAAAAGf/GIzIzEREAAAAAAAAAAAAP/8giIRIAAAAAAAAAAAAAAAAAAAAAAAAA"
-              "AAAA"
-          )
-          open('proj/icon.bmp', 'wb').write(base64.b64decode(ICON))
-          PY
-
-          test -s proj/icon.bmp
-
-          echo "=== LOCATE NDSTOOL ==="
+          if [[ ! -s "$ARM7_ELF" ]]; then ARM7_ELF="$DEVKITPRO/libnds/default.elf"; fi
+          if [[ ! -s "$ARM7_ELF" ]]; then echo 'ERROR: ARM7 binary not found'; exit 1; fi
           NDSTOOL=$(command -v ndstool || true)
-          if [ -z "$NDSTOOL" ]; then
-            NDSTOOL=$(find "$DEVKITPRO" -type f -name ndstool -perm -111 -print -quit)
-          fi
+          if [[ -z "$NDSTOOL" ]]; then NDSTOOL=$(find "$DEVKITPRO" -type f -name ndstool -perm -111 -print -quit); fi
           test -n "$NDSTOOL"
-          echo "NDSTOOL: $NDSTOOL"
-
-          echo "=== CREATE NDS ROM WITH NITROFS ==="
+          # Use a valid 32x32 4bpp icon; keep a supplied icon.bmp if present.
+          if [[ -f icon.bmp ]]; then
+            cp icon.bmp proj/icon.bmp
+          else
+            python3 - <<'PYICON'
+          import struct, pathlib
+          palette=[(0,0,0,0),(35,35,35,0),(0,145,235,0),(230,230,230,0)]+[(0,0,0,0)]*12
+          pixels=bytearray()
+          for y in range(32):
+              row=[]
+              for x in range(32):
+                  v=2 if 4<=x<28 and 5<=y<27 and ((x+y)//4)%2==0 else 1
+                  if 7<=x<25 and 13<=y<20: v=3
+                  if (8<=x<13 or 20<=x<25) and 9<=y<13: v=0
+                  row.append(v)
+              pixels.extend((row[x]<<4)|row[x+1] for x in range(0,32,2))
+          off=118
+          data=struct.pack('<2sIHHI',b'BM',off+len(pixels),0,0,off)
+          data+=struct.pack('<IiiHHIIiiII',40,32,32,1,4,0,len(pixels),2835,2835,16,16)
+          data+=bytes(v for p in palette for v in p)+pixels
+          pathlib.Path('proj/icon.bmp').write_bytes(data)
+          PYICON
+          fi
+          rm -f proj/Flatout-DS.nds
           "$NDSTOOL" -c proj/Flatout-DS.nds \
-            -9 "$ARM9_ELF" \
-            -7 "$ARM7_ELF" \
-            -b proj/icon.bmp "Flatout DS;Homebrew;devkitPro" \
+            -9 proj/Flatout-DS.elf -7 "$ARM7_ELF" \
+            -b proj/icon.bmp 'Flatout DS;Homebrew;devkitPro' \
             -d proj/nitrofiles
-
-          echo "=== VERIFY ROM ==="
-          ls -lh proj/Flatout-DS.nds
           test -s proj/Flatout-DS.nds
+          ls -lh proj/Flatout-DS.nds
 
       - name: Upload NDS artifact
         uses: actions/upload-artifact@v4

@@ -18,10 +18,10 @@ static int dtGrate(float s){ return s>=0.766f && s<0.784f; }
 #define DT_BRANCHES 5
 static const float dtBranches[DT_BRANCHES][5]={
     {.385f,.415f,.475f,.515f, 22.0f}, /* dirt right */
-    {.550f,.564f,.594f,.610f, 11.0f}, /* town entrance truck ramp */
+    {.553f,.566f,.594f,.610f, 11.0f}, /* town entrance truck ramp */
     {.697f,.730f,.804f,.840f,-20.0f}, /* left fence / warehouse street */
     {.718f,.750f,.802f,.840f,-34.0f}, /* upper warehouse ramp */
-    {.895f,.910f,.937f,.957f, 12.0f}  /* final jump */
+    {.920f,.929f,.940f,.949f, 11.5f}  /* final jump */
 };
 static float dtClamp01(float x){return x<0?0:x>1?1:x;}
 static float dtSmooth(float x){x=dtClamp01(x);return x*x*(3-2*x);}
@@ -29,9 +29,9 @@ static float dtBranchOff(int k,float f){const float *b=dtBranches[k];
     if(f<=b[0]||f>=b[3])return 0;
     return b[4]*dtSmooth((f-b[0])/(b[1]-b[0]))*dtSmooth((b[3]-f)/(b[3]-b[2]));}
 static float dtBranchLift(int k,float f){float a,b,c,h;
-    if(k==1){a=.565f;b=.581f;c=.587f;h=3.2f;}
+    if(k==1){a=.572f;b=.582f;c=.586f;h=1.35f;}
     else if(k==3){a=.747f;b=.785f;c=.791f;h=4.0f;}
-    else if(k==4){a=.910f;b=.927f;c=.933f;h=2.7f;}
+    else if(k==4){a=.929f;b=.937f;c=.940f;h=0.95f;}
     else return 0;
     if(f<a||f>=c)return 0;
     if(f<b)return h*(f-a)/(b-a);
@@ -45,8 +45,8 @@ static float dtBaseY(float f,float y,float lateral){
     return y+dtBank(f)*lateral;
 }
 static float dtLaneY(int k,float f,float base,float lateral){return dtBaseY(f,base,lateral)+dtBranchLift(k,f);}
-static int dtCliff(float f){return f<.34f||f>.96f;}
-static float dtCliffOff(float f,int sd){(void)sd;return 15.0f+3.0f*dtSmooth((f-.16f)/.08f);}
+static int dtCliff(float f){return f<.34f||(f>.39f&&f<.545f)||f>.96f;}
+static float dtCliffOff(float f,int sd){if(f>.39f&&f<.545f){float a=dtBranchOff(0,f)*sd;return fmaxf(15.0f,a+9.5f);}return 15.0f+3.0f*dtSmooth((f-.16f)/.08f);}
 static float dtCliffTop(float f,int sd){return 17.0f+(float)((int)(f*100.0f+sd*3.0f)%7)*.65f;}
 static const unsigned short dtAsphalt[4096] __attribute__((aligned(4))) = {
     0xa54a,0xa52a,0xc675,0xa52a,0xa54a,0xa109,0xa529,0xa129,0xa94a,0xa109,0xa54a,0xa52a,0xa54a,0xa129,0xa129,0xa109,

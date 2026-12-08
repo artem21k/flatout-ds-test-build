@@ -1,0 +1,45 @@
+Track: 52 controls, 364 segments, 1665.73 units, max grade 8.3%, max local road coordinate 6.74
+Objects: 256 total, 94 breakable
+type 0: 30
+type 1: 11
+type 2: 25
+type 3: 6
+type 4: 43
+type 5: 43
+type 6: 14
+type 7: 14
+type 8: 8
+type 9: 15
+type 10: 2
+type 11: 1
+type 12: 3
+type 13: 0
+type 14: 2
+type 15: 11
+type 16: 12
+type 17: 7
+type 18: 5
+type 19: 3
+type 20: 1
+Break collision test: 94/94
+Centreline collision-free at all 364 samples
+Permanent metal rail/fence sections: 60
+Branch 0: no fixed obstruction (excluding intentional truck and breakables), progress test OK
+Branch 1: no fixed obstruction (excluding intentional truck and breakables), progress test OK
+Branch 2: no fixed obstruction (excluding intentional truck and breakables), progress test OK
+Branch 3: no fixed obstruction (excluding intentional truck and breakables), progress test OK
+Branch 4: no fixed obstruction (excluding intentional truck and breakables), progress test OK
+Branch 0: 37 independently driveable samples, max lift 0.00
+Branch 1: 14 independently driveable samples, max lift 1.21
+Branch 2: 42 independently driveable samples, max lift 0.00
+Branch 3: 37 independently driveable samples, max lift 3.78
+Branch 4: 7 independently driveable samples, max lift 0.91
+Parked vehicle moves and reduces speed without disappearing
+Ramp 1: 3 lip samples, peak 1.21 m
+Ramp 3: 4 lip samples, peak 3.78 m
+Ramp 4: 2 lip samples, peak 0.91 m
+LOD 0 worst map-only polygons, no frustum reject: 730
+LOD 1 worst map-only polygons, no frustum reject: 653
+LOD 2 worst map-only polygons, no frustum reject: 563
+LOD 3 worst map-only polygons, no frustum reject: 493
+Texture slot round-trip test passed

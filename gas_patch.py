@@ -203,3 +203,28 @@ static void updatePlay(u32 held,u32 down)
     once('fpEff=(state==ST_END)?0:camMode;', 'fpEff=(state==ST_END || p!=&cars[playerIdx])?0:camMode;')
     if 'GS_FREE_DRIVE' in m:raise RuntimeError('V13 leftover free-drive state')
     return m
+
+
+_apply_gas_v13 = apply_gas
+def apply_gas(m):
+    m=_apply_gas_v13(m)
+    if '/* V14_PARKING_LOT */' in m:return m
+    def once(a,b):
+        nonlocal m
+        if m.count(a)!=1:raise RuntimeError(f'V14 anchor {a[:90]!r}: {m.count(a)} matches')
+        m=m.replace(a,b,1)
+    once('"GAS STATION", "RESERVED"','"GAS STATION", "PARKING LOT"')
+    once('static void buildArena(int map){(void)map;gsBuild();}','/* V14_PARKING_LOT */\n#include "parkinglot.h"\nstatic void buildArena(int map){if(map==1)plBuild();else gsBuild();}')
+    once('float safeR=gsSpawnRadius(a,spawnR);','if(gsMall)a+=0.31f;\n        float safeR=gsSpawnRadius(a,spawnR);')
+    once('static void drawArena(void){gsDrawArena();}','#include "parkinglot_render.h"\nstatic void drawArena(void){if(mapId==1)plDrawArena();else gsDrawArena();}')
+    once('    if(map<2)map=0;\n','    if(map<0 || map>4)map=0;\n')
+    once('lastMap=(modeSel==0)?2+mapSel:0;','lastMap=(modeSel==0)?2+mapSel:mapSel;')
+    once('if(menuScr==SC_MAPS) return modeSel==0?2+mapSel:0;','if(menuScr==SC_MAPS) return modeSel==0?2+mapSel:mapSel;')
+    once('            else mapSel=0;','            else mapSel^=1;')
+    once('        else if(ty>=29&&ty<126){mapSel=0;menuOk();hudTimer=0;}','        else if(ty>=29&&ty<100){int next=tx>=128;if(next==mapSel)menuOk();else{mapSel=next;sndUi(0);}hudTimer=0;}')
+    once('    hrect(6,29,108,68,COL_YEL);hCarPic(8,31,104,64,gsCover,0);\n    hrect(119,28,133,88,C15(27,30,35));hframe(119,28,133,88,COL_EDGE);\n    htextS(123,33,"GAS STATION",COL_YEL,1);htextS(123,44,"DERBY",COL_YEL,1);\n    htextS(123,60,"OPEN YARD",COL_CREAM,1);htextS(123,71,"BREAKABLE",COL_CREAM,1);htextS(123,82,"CANOPIES",COL_CREAM,1);','    hrect(6,29,108,68,mapSel==0?COL_YEL:COL_EDGE);hCarPic(8,31,104,64,gsCover,mapSel==0?0:3);\n    hrect(142,29,108,68,mapSel==1?COL_YEL:COL_EDGE);hCarPic(144,31,104,64,plCover,mapSel==1?0:3);\n    htextC(60,99,"GAS STATION",mapSel==0?COL_YEL:COL_CREAM,1);\n    htextC(196,99,"PARKING LOT",mapSel==1?COL_YEL:COL_CREAM,1);')
+    once('htextS(8,104,gsMode?"MODE: DERBY":"MODE: WRECKING",COL_CREAM,1);','htextS(8,114,gsMode?"MODE: DERBY":"MODE: WRECKING",COL_CREAM,1);')
+    once('siprintf(b,"BOTS: %d",botsN);htextS(8,116,b,COL_CREAM,1);','siprintf(b,"BOTS: %d",botsN);htextS(8,126,b,COL_CREAM,1);')
+    once('htextS(8,128,gsMode?"CONTACT TIMER ON":"NO CONTACT TIMER",COL_CREAM,1);','htextS(8,138,gsMode?"CONTACT TIMER ON":"NO CONTACT TIMER",COL_CREAM,1);')
+    once('if(gmode==GM_DERBY)siprintf(b,"GAS STATION DERBY");','if(gmode==GM_DERBY)siprintf(b,"%s",mapName[mapId]);')
+    return m

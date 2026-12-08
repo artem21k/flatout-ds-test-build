@@ -15,12 +15,14 @@ static void gsBox(float x,float y,float z,float hx,float hy,float hz,int r,int g
     unitBoxTex(r,g,b,UV(16),UV(16),UV(16));glPopMatrix(1);
 }
 static void gsQuad(float x,float z,float hx,float hz,int r,int g,int b,int tex){
-    if(gsBudget<1)return;gsBudget--;
+    if(gsBudget<1)return;
+    gsBudget--;
     useTex(tex);glPushMatrix();mtxT(floattof32(x),floattof32(-0.12f),floattof32(z));mtxS(floattof32(hx),inttof32(1),floattof32(hz));
     glBegin(QUADS_MODE);glColor3b(r,g,b);tv(0,0,-4096,0,-4096);tv(1024,0,4096,0,-4096);tv(1024,1024,4096,0,4096);tv(0,1024,-4096,0,4096);glEnd();glPopMatrix(1);
 }
+static void gsDrawProps(void);
 static void gsDrawArena(void){
-    int i,j,pass;
+    int i,j;
     gsBudget=300-perfLevel*20;
     /* Concrete forecourt, asphalt access road, dirt centre. */
     gsQuad(-30,-31,16,22,135,137,136,TX_WALL);
@@ -52,6 +54,10 @@ static void gsDrawArena(void){
     gsBox(-65.5f,1.25f,0,.5f,1.25f,65.5f,170,166,153,TX_WALL);
     /* Distant flat skyline, no additional collisions. */
     for(i=0;i<6;i++)if(gsVisible(-80+i*31,-93,25))gsBox(-80+i*31,8+(i%3)*3,-93,10,8+(i%3)*3,5,121+i*4,134+i*3,143+i*2,TX_WALL);
+    gsDrawProps();
+}
+static void gsDrawProps(void){
+    int i,pass;
     gsBudget=240-perfLevel*24;
     /* Nearby objects first, distant props simplified. */
     for(pass=0;pass<2;pass++)for(i=0;i<gsN;i++){
@@ -62,17 +68,34 @@ static void gsDrawArena(void){
         if(pass && perfLevel>=1 && p->kind==GS_CONE && (i&1))continue;
         if(p->broken){
             if(perfLevel>=2&&(i&1))continue;
+            if(p->kind==GS_GLASS){gsBox(x,.055f,z,p->hx,.045f,p->hz+.35f,124,169,170,TX_WHITE);continue;}
+            if(p->kind==GS_BUSH){gsBox(x,.12f,z,.45f,.12f,.45f,79,99,41,TX_WHITE);continue;}
             gsBox(x,.16f,z,p->kind==GS_POST||p->kind==GS_LAMP?p->h*.42f:p->hx,.16f,p->hz,p->kind==GS_PUMP?135:75,75,64,TX_WHITE);continue;
         }
         switch(p->kind){
+        case GS_GLASS:
+            /* Opaque tinted low-poly glass, thin mullions are separate at the front. */
+            gsBox(x,p->h*.5f,z,p->hx,p->h*.5f,p->hz,113,160,164,TX_WHITE);
+            if(!pass && p->hx>p->hz)gsBox(x-p->hx+.07f,p->h*.5f,z,.07f,p->h*.5f,p->hz+.045f,218,224,211,TX_WHITE);
+            break;
+        case GS_BILLBOARD:
+            gsBox(x,p->h*.5f,z,.12f,p->h*.5f,.12f,112,105,83,TX_WHITE);
+            gsBox(x,p->h-1,z,p->hx,1.0f,.17f,226,155,43,TX_WHITE);
+            gsBox(x,p->h-1.2f,z+.19f,p->hx*.8f,.17f,.02f,62,95,44,TX_WHITE);break;
+        case GS_BUSH:gsBox(x,.45f,z,p->hx,.45f,p->hz,77,112,41,TX_WHITE);break;
+        case GS_BOOTH:
+            gsBox(x,.7f,z,p->hx,.7f,p->hz,105,109,84,TX_WHITE);
+            gsBox(x,1.65f,z,p->hx,.3f,p->hz,92,142,149,TX_WHITE);
+            gsBox(x,2.3f,z,p->hx+.12f,.20f,p->hz+.12f,205,177,68,TX_WHITE);break;
         case GS_CONE:gsBox(x,.34f,z,.24f,.34f,.24f,224,79,29,TX_WHITE);gsBox(x,.39f,z,.25f,.075f,.25f,240,231,209,TX_WHITE);break;
         case GS_TIRE:gsBox(x,.29f,z,p->hx,.29f,p->hz,62,61,58,TX_TIRES);break;
-        case GS_CART:gsBox(x,.32f,z,p->hx,.30f,p->hz,164,82,45,TX_BARREL);gsBox(x,.83f,z,p->hx,.08f,p->hz,84,89,92,TX_WHITE);break;
+        case GS_CART:if(gsMall){gsBox(x,.35f,z,.60f,.29f,.50f,124,135,133,TX_WHITE);gsBox(x,.76f,z,.60f,.07f,.50f,169,179,178,TX_WHITE);gsBox(x+.62f,.87f,z,.08f,.12f,.52f,188,58,40,TX_WHITE);break;}gsBox(x,.32f,z,p->hx,.30f,p->hz,164,82,45,TX_BARREL);gsBox(x,.83f,z,p->hx,.08f,p->hz,84,89,92,TX_WHITE);break;
         case GS_CRATE:gsBox(x,.45f,z,p->hx,.45f,p->hz,169,135,91,TX_BLOCK);break;
         case GS_PUMP:gsBox(x,.80f,z,p->hx,.80f,p->hz,135,44,32,TX_WHITE);gsBox(x,1.32f,z-.41f,.48f,.20f,.035f,37,40,42,TX_WHITE);break;
         case GS_POST:gsBox(x,p->h*.5f,z,p->hx,p->h*.5f,p->hz,p->group<=3?74:96,93,111,TX_WHITE);break;
         case GS_SIGN:gsBox(x,2.4f,z,.15f,2.4f,.15f,105,105,102,TX_WHITE);gsBox(x,5,z,2.6f,.9f,.12f,201,130,48,TX_WHITE);break;
-        case GS_LAMP:gsBox(x,p->h*.5f,z,.13f,p->h*.5f,.13f,112,113,109,TX_WHITE);gsBox(x+.8f,p->h,z,.94f,.12f,.23f,220,218,199,TX_WHITE);break;
+        case GS_LAMP:if(gsMall){gsBox(x,p->h*.5f,z,.13f,p->h*.5f,.13f,108,111,105,TX_WHITE);gsBox(x,p->h,z,1.6f,.09f,.12f,157,159,149,TX_WHITE);gsBox(x-1.6f,p->h,z,.35f,.14f,.22f,225,228,208,TX_WHITE);gsBox(x+1.6f,p->h,z,.35f,.14f,.22f,225,228,208,TX_WHITE);break;}gsBox(x,p->h*.5f,z,.13f,p->h*.5f,.13f,112,113,109,TX_WHITE);gsBox(x+.8f,p->h,z,.94f,.12f,.23f,220,218,199,TX_WHITE);break;
+        case GS_RAIL:if(gsMall){gsBox(x,.60f,z,p->hx,.075f,p->hz,181,159,108,TX_WHITE);gsBox(x,.32f,z,.12f,.32f,.12f,123,121,106,TX_WHITE);break;} /* fall through */
         default:gsBox(x,.44f,z,p->hx,.44f,p->hz,131,65,47,TX_WHITE);break;
         }
     }

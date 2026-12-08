@@ -1,15 +1,16 @@
 #ifndef GASSTATION_H
 #define GASSTATION_H
 /* V11: game-only destructible arena. World units are fictional. */
-#define GS_MAX 128
+#define GS_MAX 240
 #define GS_ROOFS 7
 #define GS_FX 8
 #define GS_HALF 65.0f
-enum { GS_CONE,GS_TIRE,GS_CART,GS_CRATE,GS_PUMP,GS_POST,GS_SIGN,GS_RAIL,GS_LAMP };
+enum { GS_CONE,GS_TIRE,GS_CART,GS_CRATE,GS_PUMP,GS_POST,GS_SIGN,GS_RAIL,GS_LAMP,GS_GLASS,GS_BILLBOARD,GS_SHELTER,GS_BUSH,GS_BOOTH };
 typedef struct {float x,z,hx,hz,h,dx,dz,vx,vz; unsigned char kind,group,broken;} GSProp;
 typedef struct {float x,z,hx,hz,h,fall; int red,down;} GSRoof;
 typedef struct {float x,z,y; int tick;} GSFx;
 static GSProp gsProps[GS_MAX]; static int gsN;
+static int gsMall;
 static GSRoof gsRoofs[GS_ROOFS]; static GSFx gsFx[GS_FX]; static int gsNext;
 static void gsAdd(int kind,float x,float z,float hx,float hz,float h,int group){
     if(gsN>=GS_MAX)return;
@@ -24,7 +25,7 @@ static void gsRoof(int i,float x,float z,float hx,float hz,float h,int red,int a
     }
 }
 static void gsBuild(void){
-    int i,j; arenaH=GS_HALF; nobs=0; gsN=gsNext=0;
+    int i,j; gsMall=0; arenaH=GS_HALF; nobs=0; gsN=gsNext=0;
     memset(gsProps,0,sizeof gsProps);memset(gsFx,0,sizeof gsFx);memset(gsRoofs,0,sizeof gsRoofs);
     /* Three red-striped open shelters at the paved end, four industrial awnings. */
     gsRoof(0,-30,-43,12,3.7f,5.0f,1,1);
@@ -61,7 +62,7 @@ static void gsBurst(float x,float z,float y){
 static void gsBreak(GSProp *p,float vx,float vz){
     p->broken=1;p->vx=vx*0.28f;p->vz=vz*0.28f;
     if(p->kind==GS_PUMP)gsBurst(p->x,p->z,1.2f);
-    if(p->kind==GS_POST&&p->group){
+    if(p->kind==GS_POST&&p->group>0&&p->group<=GS_ROOFS){
         GSRoof *r=&gsRoofs[p->group-1];int i;
         if(!r->down){r->down=1;if(r->red)gsBurst(r->x,r->z,2.8f);
             for(i=0;i<gsN;i++)if(gsProps[i].kind==GS_POST&&gsProps[i].group==p->group){gsProps[i].broken=1;gsProps[i].vx=vx*.12f;gsProps[i].vz=vz*.12f;}
@@ -77,7 +78,7 @@ static void gsCollide(Car *c){
         if(fabsf(dx)>p->hx+c->cr||fabsf(dz)>p->hz+c->cr)continue;
         speed=c->vx*c->vx+c->vz*c->vz;
         if(speed<0.30f)continue;
-        loss=p->kind==GS_CONE?0.99f:p->kind==GS_CRATE?0.97f:p->kind==GS_POST?0.77f:p->kind==GS_PUMP?0.84f:0.90f;
+        loss=p->kind==GS_GLASS?0.97f:p->kind==GS_BUSH?0.985f:p->kind==GS_SHELTER?0.94f:p->kind==GS_CONE?0.99f:p->kind==GS_CRATE?0.97f:p->kind==GS_POST?0.77f:p->kind==GS_PUMP?0.84f:0.90f;
         gsBreak(p,c->vx,c->vz);c->vx*=loss;c->vz*=loss;
         if(c->isPlayer&&p->kind>=GS_PUMP)shake=clampf(shake+0.12f,0,0.7f);
     }

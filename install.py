@@ -5,6 +5,7 @@ No dependencies beyond Python 3. Backups and exact-pattern checks before any fil
 import argparse, pathlib, re, shutil, sys
 from desert_patch import apply_desert
 from menu_patch import apply_v10
+from gas_patch import apply_gas
 P=pathlib.Path(__file__).resolve().parent
 parser=argparse.ArgumentParser();parser.add_argument('repo',nargs='?',default='.');parser.add_argument('--check',action='store_true');parser.add_argument('--staged',action='store_true');a=parser.parse_args();R=pathlib.Path(a.repo).resolve()
 def read(n):return (R/n).read_text(encoding='utf-8')
@@ -66,9 +67,10 @@ try:
  m=once(m,'    if(c->gone&DP_HOOD){ useTex(TX_ENGINE); glBegin(QUADS_MODE); bayQuads(c,d,P,C,S,f100,0); glEnd(); }\n    if(!hoodOnly && (c->gone&(DP_TRUNK|DP_DOORL|DP_DOORR))){ useTex(TX_BLACK); glBegin(QUADS_MODE); bayQuads(c,d,P,C,S,f100,1); glEnd(); }','    if((c->gone&(DP_HOOD|DP_TRUNK|DP_DOORL|DP_DOORR)) && (!hoodOnly || (c->gone&DP_HOOD))){\n        useTex(TX_ENGINE);\n        glBegin(QUADS_MODE); drawCarInterior(c,d,P,C,S,f100,lod); glEnd();\n    }','interior draw pass')
  m=apply_desert(m)
  m=apply_v10(m)
+ m=apply_gas(m)
  outputs={'main.c':m,'drivers.h':d,'audio.h':au}
  if not a.staged:
-  for n in ('cars.h','track_menu_art.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
+  for n in ('cars.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
  if a.check:print('All source patterns matched; no files written.');sys.exit(0)
  if not a.staged:
   backup=R/'before_v10';backup.mkdir(exist_ok=False)

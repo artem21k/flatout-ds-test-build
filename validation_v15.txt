@@ -1,0 +1,11 @@
+PASS: damage cap, fractional credit, wreck priority, invalid hits, 54 end-state cases
+PASS: 1-7 bots, 35 spawn positions, prop clearance, no initial overlaps
+PASS: 400 render-command cases, two allocation-failure fallback cases, max 536 Gas Station / 617 Parking Lot scene quads (excludes ground/sky/cars)
+PASS: 168 breakable objects, 7 roofs, 35 spawn positions, arena switch; glass=45 carts=12 lamps=8
+PASS: 10 depth patch anchors, idempotence, missing-anchor rejection, V9 ordering, no hazard-wall texture in arena geometry
+PASS: 14 V14 anchors, missing-anchor rejection, repeat patch, two-map dispatch (fixture)
+PASS: 38 V13 anchors, idempotence, missing-anchor rejection, menu/mode/scoring wiring (fixture)
+PASS: YAML, Bash and embedded Python syntax
+PASS: 15 gameplay/model/map layout/icon/previous patch assets identical to V14.
+GitHub raw anchor checks: 3 main.c + 7 maps.h anchors found; third main anchor updated to the actual V9 output and checked against desert_patch.py.
+Limitations: no ARM9 compilation, no actual DS depth-buffer rendering test.

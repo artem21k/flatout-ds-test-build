@@ -447,10 +447,10 @@ static void dtDrawObject(const DTObject *o,int low)
         break;
     case DT_GASPUMP:
         dtBox(o,0,h/2,0,hx,h/2,hz,175,52,36,TX_WHITE);
-        dtBox(o,0,h*3/4,hz+25,hx*3/4,h/6,28,215,209,173,TX_WHITE);break;
+        dtBox(o,0,h*3/4,hz+100,hx*3/4,h/6,28,215,209,173,TX_WHITE);break;
     case DT_GASCANOPY:
         dtBox(o,0,h-300,0,hx,300,hz,195,71,45,TX_WHITE);
-        dtBox(o,0,h-305,0,hx+25,65,hz+25,225,220,199,TX_WHITE);
+        dtBox(o,0,h-305,0,hx+90,65,hz+90,225,220,199,TX_WHITE);
         for(int a=-1;a<=1;a+=2)for(int b=-1;b<=1;b+=2)dtBox(o,a*(hx-400),h/2,b*(hz-500),180,h/2,180,165,156,139,TX_WHITE);
         break;
     case DT_TRUCK:
@@ -529,7 +529,7 @@ static void dtBranchDraw(int i){
     unsigned mask=dtBranchMask[i]|dtBranchMask[j];if(!mask)return;
     for(k=0;k<DT_BRANCHES;k++){
         if(!(mask&(1<<k)))continue;
-        float a=dtBranchO[k][i],b=dtBranchO[k][j],ya=dtLaneY(k,f,roadH[i],a)+.025f,yb=dtLaneY(k,g,roadH[j],b)+.025f;
+        float a=dtBranchO[k][i],b=dtBranchO[k][j],ya=dtLaneY(k,f,roadH[i],a)+.08f,yb=dtLaneY(k,g,roadH[j],b)+.08f;
         if(fabsf(a)<2.0f&&fabsf(b)<2.0f)continue;
         float half=(k==1||k==4)?2.5f:4.0f;
         float al=a-half,ar=a+half,bl=b-half,br=b+half;
@@ -546,8 +546,8 @@ static void dtBranchDraw(int i){
         glBegin(QUADS_MODE);
         if(k==1||k==4){int ramp=dtBranchLift(k,f)>.05f||dtBranchLift(k,g)>.05f;glColor3b(ramp?150:170,ramp?105:145,ramp?61:111);}
         else glColor3b(k==3?160:255,k==3?162:255,k==3?156:255);
-        dtStripV(i,i,al,dtLaneY(k,f,roadH[i],al)+.025f,0,0);dtStripV(i,i,ar,dtLaneY(k,f,roadH[i],ar)+.025f,1020,0);
-        dtStripV(i,j,br,dtLaneY(k,g,roadH[j],br)+.025f,1020,512);dtStripV(i,j,bl,dtLaneY(k,g,roadH[j],bl)+.025f,0,512);
+        dtStripV(i,i,al,dtLaneY(k,f,roadH[i],al)+.08f,0,0);dtStripV(i,i,ar,dtLaneY(k,f,roadH[i],ar)+.08f,1020,0);
+        dtStripV(i,j,br,dtLaneY(k,g,roadH[j],br)+.08f,1020,512);dtStripV(i,j,bl,dtLaneY(k,g,roadH[j],bl)+.08f,0,512);
         if(dtBranchLift(k,f)>0||dtBranchLift(k,g)>0){int sd;glColor3b(112,106,97);
             for(sd=-1;sd<=1;sd+=2){float aa=a+sd*half,bb=b+sd*half;
                 dtStripV(i,i,aa,dtLaneY(k,f,roadH[i],aa),0,0);dtStripV(i,j,bb,dtLaneY(k,g,roadH[j],bb),1020,0);
@@ -557,8 +557,8 @@ static void dtBranchDraw(int i){
         if(k==3&&(dtBranchLift(k,f)>.15f||dtBranchLift(k,g)>.15f)){
             glEnd();useTex(TX_WHITE);glBegin(QUADS_MODE);glColor3b(k==3?108:102,k==3?108:69,k==3?101:40);
             float w=.09f;for(int q=-1;q<=1;q++){float aa=a+q*2.2f,bb=b+q*2.2f;
-                dtStripV(i,i,aa-w,dtLaneY(k,f,roadH[i],aa-w)+.065f,8,8);dtStripV(i,i,aa+w,dtLaneY(k,f,roadH[i],aa+w)+.065f,8,8);
-                dtStripV(i,j,bb+w,dtLaneY(k,g,roadH[j],bb+w)+.065f,8,8);dtStripV(i,j,bb-w,dtLaneY(k,g,roadH[j],bb-w)+.065f,8,8);}
+                dtStripV(i,i,aa-w,dtLaneY(k,f,roadH[i],aa-w)+.145f,8,8);dtStripV(i,i,aa+w,dtLaneY(k,f,roadH[i],aa+w)+.145f,8,8);
+                dtStripV(i,j,bb+w,dtLaneY(k,g,roadH[j],bb+w)+.145f,8,8);dtStripV(i,j,bb-w,dtLaneY(k,g,roadH[j],bb-w)+.145f,8,8);}
         }
         if(k==1||k==4){
             /* Transverse seams between wooden boards; interpolation on actual ramp. */
@@ -568,7 +568,7 @@ static void dtBranchDraw(int i){
                 float t=q*.25f+((v>=2)?.025f:0), left=(v==0||v==3)?al:ar, right=(v==0||v==3)?bl:br;
                 float xx=(roadX[i]+nrmX[i]*left)*(1-t)+(roadX[j]+nrmX[j]*right)*t;
                 float zz=(roadZ[i]+nrmZ[i]*left)*(1-t)+(roadZ[j]+nrmZ[j]*right)*t;
-                float yy=dtLaneY(k,f,roadH[i],left)*(1-t)+dtLaneY(k,g,roadH[j],right)*t+.07f;
+                float yy=dtLaneY(k,f,roadH[i],left)*(1-t)+dtLaneY(k,g,roadH[j],right)*t+.15f;
                 tv(8,8,(int)((xx-cx)*512),(int)(yy*512),(int)((zz-cz)*512));
             }
         }glEnd();glPopMatrix(1);(void)ya;(void)yb;
@@ -595,7 +595,7 @@ static void dtRoadBands(int i,int grate)
         int a=k*4096/bands,b=a+(grate?90:290),p;
         for(p=0;p<4;p++){
             int r=(p==0||p==3)?0:3,q=(p==0||p==3)?9:6,t=(p<2)?a:b;
-            tv(8,8,v[r]+(((v[q]-v[r])*t)>>12),v[r+1]+(((v[q+1]-v[r+1])*t)>>12)+24,v[r+2]+(((v[q+2]-v[r+2])*t)>>12));
+            tv(8,8,v[r]+(((v[q]-v[r])*t)>>12),v[r+1]+(((v[q+1]-v[r+1])*t)>>12)+320,v[r+2]+(((v[q+2]-v[r+2])*t)>>12));
         }
     }
     glEnd();glPopMatrix(1);

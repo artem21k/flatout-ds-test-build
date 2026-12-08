@@ -11,6 +11,7 @@ on:
       - 'desert_patch.py'
       - 'menu_patch.py'
       - 'gas_patch.py'
+      - 'depth_patch.py'
       - 'icon.bmp'
       - 'nitrofiles/**'
       - 'music/**'
@@ -30,7 +31,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare and validate game sources (V11 Gas Station)
+      - name: Prepare and validate game sources (V15 map graphics)
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/flatout-src"
@@ -42,7 +43,7 @@ jobs:
           dst = pathlib.Path(os.environ['GAME_SRC'])
           required = ('main.c','audio.h','textures.h','cars.h','sounds.h',
                       'images.h','carimgs.h','maps.h','forestatlas.h',
-                      'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h','desertdata.h','deserttown.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h')
+                      'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h','desertdata.h','deserttown.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','parkinglot.h','parkinglot_render.h','parkinglot_art.h','roof_metal.h')
           for folder in (root, root/'source'):
               for pattern in ('*.c','*.h'):
                   for p in sorted(folder.glob(pattern)):
@@ -71,6 +72,8 @@ jobs:
               sys.exit('ERROR: menu_patch.py missing. Upload the V10 update files.')
           if not (root/'gas_patch.py').is_file():
               sys.exit('ERROR: gas_patch.py missing. Upload the V11 update files.')
+          if not (root/'depth_patch.py').is_file():
+              sys.exit('ERROR: depth_patch.py missing. Upload the V15 update files.')
           if not patch.is_file():
               sys.exit('ERROR: V9 install.py missing. Upload all files from the V9 ZIP.')
           subprocess.run([sys.executable, str(patch), str(dst), '--check', '--staged'], check=True)
@@ -101,7 +104,14 @@ jobs:
           require(r'\bV10_MENU_STATS\b', main, 'V10 stats and menu patch')
           require(r'\bv10HudTrack\(\)', main, 'V10 track menu')
           require(r'\bV11_GAS_STATION\b', main, 'Gas Station arena')
-          require(r'\bV12_GAS_FREE_DRIVE\b', main, 'Gas Station standalone free drive')
+          require(r'\bV13_ARENA_MODES\b', main, 'Gas Station arena modes')
+          require(r'\bV14_PARKING_LOT\b', main, 'Parking Lot arena')
+          require(r'\bV15_MAP_DEPTH\b', main, 'V15 W-buffer')
+          require(r'\bV15_FOREST_SEAMS\b', read('maps.h'), 'V15 Forest and Harvest geometry')
+          require(r'\bplDrawArena\(\)', main, 'Parking Lot render')
+          require(r'\bplBuild\(\)', main, 'Parking Lot setup')
+          require(r'\bgsFinishArena\(\)', main, 'score-based arena ending')
+          require(r'\bgsScoreHit\(', main, 'actual damage scoring')
           require(r'\bgsCollide\(&cars\[i\]\)', main, 'Gas Station collision')
           require(r'\bv10LapCross\(', main, 'V10 best lap timing')
           require(r'\bdtLaneDistance2\(best,c->x,c->z\)', main, 'branch-aware road distance')
@@ -130,7 +140,7 @@ jobs:
           write('main.c', main)
           write('maps.h', maps)
           write('audio.h', audio)
-          print('V12 source preflight passed: Gas Station free drive and Desert Town fixes.')
+          print('V15 source preflight passed: five map rendering fixes.')
           PY
           sha256sum "$GAME_SRC"/{main.c,cars.h,skins.h,carimgs.h,drivers.h,audio.h,carinterior.h,desertdata.h,deserttown.h}
 

@@ -10,6 +10,8 @@ on:
       - 'install.py'
       - 'desert_patch.py'
       - 'menu_patch.py'
+      - 'gas_patch.py'
+      - 'icon.bmp'
       - 'nitrofiles/**'
       - 'music/**'
 
@@ -28,7 +30,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare and validate game sources (V10 stats and menus)
+      - name: Prepare and validate game sources (V11 Gas Station)
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/flatout-src"
@@ -40,7 +42,7 @@ jobs:
           dst = pathlib.Path(os.environ['GAME_SRC'])
           required = ('main.c','audio.h','textures.h','cars.h','sounds.h',
                       'images.h','carimgs.h','maps.h','forestatlas.h',
-                      'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h','desertdata.h','deserttown.h','track_menu_art.h')
+                      'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h','desertdata.h','deserttown.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h')
           for folder in (root, root/'source'):
               for pattern in ('*.c','*.h'):
                   for p in sorted(folder.glob(pattern)):
@@ -67,6 +69,8 @@ jobs:
               sys.exit('ERROR: desert_patch.py missing. Upload the V9 ZIP files.')
           if not (root/'menu_patch.py').is_file():
               sys.exit('ERROR: menu_patch.py missing. Upload the V10 update files.')
+          if not (root/'gas_patch.py').is_file():
+              sys.exit('ERROR: gas_patch.py missing. Upload the V11 update files.')
           if not patch.is_file():
               sys.exit('ERROR: V9 install.py missing. Upload all files from the V9 ZIP.')
           subprocess.run([sys.executable, str(patch), str(dst), '--check', '--staged'], check=True)
@@ -96,6 +100,9 @@ jobs:
           require(r'\bDT_V9_PATCH\b', main, 'V9 map patch')
           require(r'\bV10_MENU_STATS\b', main, 'V10 stats and menu patch')
           require(r'\bv10HudTrack\(\)', main, 'V10 track menu')
+          require(r'\bV11_GAS_STATION\b', main, 'Gas Station arena')
+          require(r'\bV12_GAS_FREE_DRIVE\b', main, 'Gas Station standalone free drive')
+          require(r'\bgsCollide\(&cars\[i\]\)', main, 'Gas Station collision')
           require(r'\bv10LapCross\(', main, 'V10 best lap timing')
           require(r'\bdtLaneDistance2\(best,c->x,c->z\)', main, 'branch-aware road distance')
           require(r'\bairNitroStep\(c\)', main, 'airborne nitro')
@@ -123,7 +130,7 @@ jobs:
           write('main.c', main)
           write('maps.h', maps)
           write('audio.h', audio)
-          print('V10 source preflight passed: Desert Town, 21 models, 20 selectable, 39 skins, new track menu.')
+          print('V12 source preflight passed: Gas Station free drive and Desert Town fixes.')
           PY
           sha256sum "$GAME_SRC"/{main.c,cars.h,skins.h,carimgs.h,drivers.h,audio.h,carinterior.h,desertdata.h,deserttown.h}
 
@@ -193,22 +200,8 @@ jobs:
             cp icon.bmp proj/icon.bmp
           else
             python3 - <<'PYICON'
-          import struct, pathlib
-          palette=[(0,0,0,0),(35,35,35,0),(0,145,235,0),(230,230,230,0)]+[(0,0,0,0)]*12
-          pixels=bytearray()
-          for y in range(32):
-              row=[]
-              for x in range(32):
-                  v=2 if 4<=x<28 and 5<=y<27 and ((x+y)//4)%2==0 else 1
-                  if 7<=x<25 and 13<=y<20: v=3
-                  if (8<=x<13 or 20<=x<25) and 9<=y<13: v=0
-                  row.append(v)
-              pixels.extend((row[x]<<4)|row[x+1] for x in range(0,32,2))
-          off=118
-          data=struct.pack('<2sIHHI',b'BM',off+len(pixels),0,0,off)
-          data+=struct.pack('<IiiHHIIiiII',40,32,32,1,4,0,len(pixels),2835,2835,16,16)
-          data+=bytes(v for p in palette for v in p)+pixels
-          pathlib.Path('proj/icon.bmp').write_bytes(data)
+          import base64, pathlib
+          pathlib.Path('proj/icon.bmp').write_bytes(base64.b64decode('Qk12AgAAAAAAAHYAAAAoAAAAIAAAACAAAAABAAQAAAAAAAACAAATCwAAEwsAABAAAAAQAAAA/wD/AP///wDK//8AiuL/ANPu8ADX270AZKveABVv7gCGi3QAUVdUAAAb/gAOGYUAFhYiABYUAAAPAAAAAAAAAAAMEAAAAAAAAAAAAAAAAABeyd7+8AAAAAAAAAAAAAAAGcvZiJmdmd3sEAAAAAAAABaqvIlJ/MmIWf+ZiP/wAABTqqyNVqqru/Qbz/yF2d3hgne9iIaqcTq5Gqqqx6qqqwF3fP+Cp7gqrxqnOqtnqnsFZ3d/knd9N38XfGqoE2psCDqnNpR3fEd/VnxnpFlcPAFqq5WEZ3xHbGZ7N3Jnf2sBaqe1VTp8U3c3dzdzZ3d8AVOqv/kqfIJ3Z6czeWqqPACBZ3evOqv3evensn8aqR8AGBQzSIJneqq2erqsFrtfAAz/2RgRhhEjNRZne5Ks/wAP/4gtEVEY34EVURhRIisAH/xjNRj/if8R+JiWmBYwAP/5YYGf/4yIFfn81gAAAAD/+WGF/ImYgR/5ycgQAAAA//kymBEZnvFf/PnJEAAAAP/5MogRhRGBX8/o2BAAAAD//DKIHvEVERGf6fQQAAAAj/9iiY/4EYER/8nCEAAAAI//Yx9c8R/////JlAAAAAAM/5YZ+PkZ/////0EAAAAAAf/DMpyf////6ckgAAAAAAD/+UIVn/7//pyREAAAAAAAD/+TIhaUWIiZEQAAAAAAAACf+TIiOIZoMRAAAAAAAAAAGf/GIzIzEREAAAAAAAAAAAAP/8giIRIAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'))
           PYICON
           fi
           rm -f proj/Flatout-DS.nds

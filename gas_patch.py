@@ -92,3 +92,114 @@ def apply_gas(m):
     once('paused?(TESTRUN?"TEST DRIVE":"CURRENT STANDINGS")','paused?((TESTRUN||GS_FREE_DRIVE)?"FREE DRIVE":"CURRENT STANDINGS")')
     once('    if(TESTRUN){\n        const CarDef *cd=&carDefs[carSel];','    if(TESTRUN||GS_FREE_DRIVE){\n        const CarDef *cd=&carDefs[carSel];')
     return m
+
+_apply_gas_v12 = apply_gas
+
+def apply_gas(m):
+    """V13: Wrecking default, optional timed Derby. Both score-based."""
+    m = _apply_gas_v12(m)
+    if '/* V13_ARENA_MODES */' in m:
+        if not all(s in m for s in ('gsScoreHit(','gsFinishArena();','gsMode=0','gsMatchTicks++')):raise RuntimeError('Incomplete V13 arena patch')
+        return m
+    def once(a,b):
+        nonlocal m
+        if m.count(a)!=1:raise RuntimeError(f'V13 source anchor {a[:100]!r}: {m.count(a)} matches')
+        m=m.replace(a,b,1)
+    once('#define GS_FREE_DRIVE (gmode==GM_DERBY && mapId==0)', '''/* V13_ARENA_MODES */
+static int gsMode=0; /* 0: Wrecking, 1: timed Derby */
+static int gsMatchTicks;
+#define GS_TIMED (gmode==GM_DERBY && gsMode==1)
+#define GS_MATCH_LIMIT (270*60)
+#define GS_WRECK_POINTS 1000
+#include "arena_score.h"''')
+    # Restore bots in both arena modes, independent of race Test Drive.
+    once('    ncars=1; playerIdx=0; assignDrivers(); /* standalone Gas Station free drive */','    ncars=1+((botsN<1)?1:((botsN>7)?7:botsN)); playerIdx=0; assignDrivers();')
+    once('if(gmode==GM_RACE||GS_FREE_DRIVE){               /* normal car speed in free drive */','if(gmode==GM_RACE){                              /* retain normal race speed calibration */')
+    # Add fractional actual damage accumulator, so repeated tiny hits cannot inflate score.
+    once('int   sCrash, sWreck, sBonus;','int   sCrash, sWreck, sBonus;\n    float gsDamage;')
+    once('    if(hitAtk>=0 && hitAtk<ncars && c->alive && hitAtk!=(int)(c-cars)) cars[hitAtk].sCrash+=(int)(dmg+0.5f);\n','')
+    once('    c->hp-=dmg;', '''    if(gmode==GM_DERBY && state==ST_PLAY && hitSrc==SRC_CAR && hitAtk>=0 && hitAtk<ncars && hitAtk!=(int)(c-cars)){
+        Car *att=&cars[hitAtk];
+        gsScoreHit(&att->gsDamage,&att->sCrash,&att->sWreck,c->hp,dmg);
+    }
+    c->hp-=dmg;''')
+    once('        if(hitAtk>=0 && hitAtk<ncars && hitAtk!=(int)(c-cars)) cars[hitAtk].sWreck+=5;\n','')
+    once('if(dmg>0.0f){ hitSrc=SRC_CAR; hitAtk=(int)(b-cars); hitFx(a,dmg*sqrtf(mb/ma)*b->kHit,nx,nz); hitAtk=(int)(a-cars); hitFx(b,dmg*sqrtf(ma/mb)*a->kHit,-nx,-nz); hitAtk=-1;', '''if(dmg>0.0f){
+            /* Both alive flags are captured before damage, allowing a simultaneous double wreck. */
+            int aa=a->alive,bb=b->alive;
+            hitSrc=SRC_CAR; hitAtk=bb?(int)(b-cars):-1; hitFx(a,dmg*sqrtf(mb/ma)*b->kHit,nx,nz);
+            hitSrc=SRC_CAR; hitAtk=aa?(int)(a-cars):-1; hitFx(b,dmg*sqrtf(ma/mb)*a->kHit,-nx,-nz); hitAtk=-1;''')
+    once('if(gmode==GM_DERBY && a->alive && b->alive) a->contactT=b->contactT=(float)(CONTACT_SEC*60);','if(GS_TIMED && a->alive && b->alive && -rvn>2.0f) a->contactT=b->contactT=(float)(CONTACT_SEC*60);')
+    once('    v10LapReset();\n    memset(parts,0,sizeof(parts));','    v10LapReset();\n    gsMatchTicks=0;\n    memset(parts,0,sizeof(parts));')
+    once('cars[i].sCrash=0; cars[i].sWreck=0; cars[i].sBonus=0;','cars[i].sCrash=0; cars[i].sWreck=0; cars[i].sBonus=0; cars[i].gsDamage=0.0f;')
+    once('            c->sBonus=(c->alive && countAlive()==1)?15:0;                       /* last one standing */\n            endKey[i]=(float)(c->sCrash+c->sWreck+c->sBonus)+(c->alive?0.5f:0.0f);','            c->sBonus=0;\n            endKey[i]=(float)gsScoreKey(c->sCrash,c->sWreck,c->dq);')
+    once('static void updatePlay(u32 held,u32 down)\n{','''static void gsFinishArena(void){
+    int i, mine=gsScoreTotal(cars[playerIdx].sCrash,cars[playerIdx].sWreck), best=-1, tied=0;
+    char msg[32];
+    for(i=0;i<ncars;i++){
+        int score=gsScoreTotal(cars[i].sCrash,cars[i].sWreck);
+        if(!cars[i].dq && score>best)best=score;
+    }
+    for(i=0;i<ncars;i++)if(!cars[i].dq && gsScoreTotal(cars[i].sCrash,cars[i].sWreck)==best)tied++;
+    if(best<0){endGame("NO WINNER","ALL DISQUALIFIED");return;}
+    siprintf(msg,"SCORE %d / BEST %d",mine,best);
+    endGame(cars[playerIdx].dq?"DISQUALIFIED":(mine==best?(tied>1?"DRAW!":"YOU WIN!"):"DERBY FINISHED"),msg);
+}
+static void updatePlay(u32 held,u32 down)
+{''')
+    # Eliminate the old arbitrary sudden death damage. Physics steps, not rendered frames.
+    once('''    /* derby sudden death: after 4.5 minutes every surviving car slowly burns, so a match always ends */
+    if(gmode==GM_DERBY && !GS_FREE_DRIVE && state==ST_PLAY && frameNo>16200 && (frameNo%60)==0){
+        hitSrc=SRC_NONE;
+        for(i=0;i<ncars;i++) hitFx(&cars[i],3.0f,0.0f,0.0f);
+    }''','    if(gmode==GM_DERBY && state==ST_PLAY && gsMatchTicks<GS_MATCH_LIMIT)gsMatchTicks++;')
+    once('if(gmode==GM_DERBY && !GS_FREE_DRIVE && state==ST_PLAY){','if(GS_TIMED && state==ST_PLAY){')
+    once('''            if(!p->alive) endGame(p->dq?"DISQUALIFIED!":"YOU ARE WRECKED!",p->dq?"You touched nobody in time":"Better luck next time");
+            else if(!GS_FREE_DRIVE && countAlive()==1) endGame("YOU WIN!","Last car standing");''','''            /* A wrecked player keeps their score; the remaining AI finish the match. */
+            if(gsArenaDone(countAlive(),GS_TIMED,gsMatchTicks,GS_MATCH_LIMIT))gsFinishArena();''')
+    # Menu: single arena with the exact map title, selectable modes by Y or touch.
+    once('"SINGLE RACE","GAS STATION","OPTIONS"','"SINGLE RACE","SINGLE DERBY","OPTIONS"')
+    once('siprintf(b,"FREE DRIVE AND DESTRUCTION");','siprintf(b,"SCORE AND WRECKS");')
+    once('hHeader("FREE DRIVE");','hHeader("SELECT DERBY");\n    hrect(176,5,74,14,C15(110,40,24));hframe(176,5,74,14,COL_EDGE);htextS(181,8,"Y SET",COL_WHITE,1);')
+    once('htextS(123,44,"FREE DRIVE",COL_YEL,1);','htextS(123,44,"DERBY",COL_YEL,1);')
+    once('htextS(8,104,"NO TIMER / NO LAPS",COL_CREAM,1);','''htextS(8,104,gsMode?"MODE: DERBY":"MODE: WRECKING",COL_CREAM,1);
+    siprintf(b,"BOTS: %d",botsN);htextS(8,116,b,COL_CREAM,1);
+    htextS(8,128,gsMode?"CONTACT TIMER ON":"NO CONTACT TIMER",COL_CREAM,1);''')
+    once('if((down&KEY_Y)&&modeSel==0){ setOpen^=1;','if(down&KEY_Y){ setOpen^=1;')
+    once('static int setRows(void){ return (modeSel==0)?4:2; }','static int setRows(void){ return (modeSel==0)?4:3; }')
+    once('    else if(race && setSel==3) testMode^=1;','    else if(race && setSel==3) testMode^=1;\n    else if(!race && setSel==2) gsMode^=1;')
+    once('hOptRow(108,setSel==3,"TEST DRIVE"); hOptValue(108,setSel==3,testMode?"<  ON  >":"<  OFF  >");\n    }','hOptRow(108,setSel==3,"TEST DRIVE"); hOptValue(108,setSel==3,testMode?"<  ON  >":"<  OFF  >");\n    } else {\n        hOptRow(82,setSel==2,"GAME MODE");hOptValue(82,setSel==2,gsMode?"< DERBY >":"< WRECKING >");\n        htextC(128,115,gsMode?"45S CONTACT / 4:30 MATCH":"NO CONTACT TIMER",COL_CREAM,1);\n    }')
+    once('if(GS_FREE_DRIVE)siprintf(b,"GAS STATION");else if(gmode==GM_DERBY)siprintf(b,"DERBY");','if(gmode==GM_DERBY)siprintf(b,"GAS STATION DERBY");')
+    # Remove the free-drive HUD and results, preserve race Test Drive.
+    once('if(TESTRUN||GS_FREE_DRIVE){                           /* TEST DRIVE:', 'if(TESTRUN){                                          /* TEST DRIVE:')
+    once('paused?"GAME PAUSED":(GS_FREE_DRIVE?"GAS STATION":(derby?"DERBY RESULTS":"RACE RESULTS"))','paused?"GAME PAUSED":(derby?"DERBY RESULTS":"RACE RESULTS")')
+    once('paused?((TESTRUN||GS_FREE_DRIVE)?"FREE DRIVE":"CURRENT STANDINGS")','paused?(TESTRUN?"TEST DRIVE":"CURRENT STANDINGS")')
+    once('    if(TESTRUN||GS_FREE_DRIVE){\n        const CarDef *cd=&carDefs[carSel];','    if(TESTRUN){\n        const CarDef *cd=&carDefs[carSel];')
+    once('''        int low=(p->contactT<10.0f*60.0f && state==ST_PLAY && (frameNo&16));
+        hInfoBand(88,"REMAINING");     hFrac(140,98,countAlive(),ncars,COL_ORANGE);
+        hInfoBand(117,"CONTACT TIMER"); hTimeVal(140,127,(int)p->contactT,low?COL_RED:COL_ORANGE);''','''        int low=(p->contactT<10.0f*60.0f && state==ST_PLAY && (frameNo&16));
+        hInfoBand(88,"SCORE");siprintf(b,"%d",gsScoreTotal(p->sCrash,p->sWreck));htextS(140,98,b,COL_ORANGE,2);
+        if(GS_TIMED){
+            hInfoBand(117,"CONTACT TIMER");hTimeVal(140,127,(int)p->contactT,low?COL_RED:COL_ORANGE);
+        }else{
+            hInfoBand(117,"WRECKS");siprintf(b,"%d",p->sWreck);htextS(140,127,b,COL_ORANGE,2);
+        }
+        siprintf(b,"LEFT %d/%d  W:%d",countAlive(),ncars,p->sWreck);htextS(8,144,b,COL_WHITE,1);
+        if(GS_TIMED){int sec=(GS_MATCH_LIMIT-gsMatchTicks+59)/60;siprintf(b,"TIME %d:%02d",sec/60,sec%60);htextS(8,156,b,COL_CREAM,1);}
+        if(!p->alive && state==ST_PLAY)htextC(128,181,p->dq?"DQ - WATCHING MATCH":"WRECKED - WATCHING MATCH",COL_CREAM,1);''')
+    once('if(derby){ htextR(128,28,"CRASH",COL_YEL,1); htextR(170,28,"WRECK",COL_YEL,1); htextR(212,28,"BONUS",COL_YEL,1); htextR(254,28,"TOTAL",COL_YEL,1); }','if(derby){ htextR(166,28,"DMG",COL_YEL,1); htextR(207,28,"WRECK",COL_YEL,1); htextR(254,28,"TOTAL",COL_YEL,1); }')
+    once('''            siprintf(b,"%d",c->sCrash); htextR(128,y,b,col,1);
+            siprintf(b,"%d",c->sWreck); htextR(170,y,b,col,1);
+            siprintf(b,"%d",c->sBonus); htextR(212,y,b,col,1);
+            siprintf(b,"%d",c->sCrash+c->sWreck+c->sBonus); htextR(254,y,b,col,1);''','''            siprintf(b,"%d",c->sCrash); htextR(166,y,b,col,1);
+            siprintf(b,"%d",c->sWreck); htextR(207,y,b,col,1);
+            siprintf(b,"%d",gsScoreTotal(c->sCrash,c->sWreck)); htextR(254,y,b,col,1);''')
+    # Names may extend into numeric columns on DS. Truncate only arena scoreboard display.
+    once('        htextS(24,y,driverOf(endRows[i]),col,1);','        if(derby){char name[14];snprintf(name,sizeof name,c->dq?"%.10s DQ":"%.13s",driverOf(endRows[i]));htextS(24,y,name,col,1);}\n        else htextS(24,y,driverOf(endRows[i]),col,1);')
+    once('"UP DOWN: ROW   LEFT RIGHT: CHANGE"','"UP/DOWN ROW  LEFT/RIGHT VALUE"')
+    once('        if(setOpen){\n            int rows=setRows();\n            for(i=0;i<rows;i++) if(ty>=30+i*26&&ty<52+i*26){ setSel=i; setChange(tx<128?-1:1); sndUi(0); }\n        } else if(tx>=176&&ty<22){ return; }', '        if(tx>=176&&ty<22){ setOpen^=1;setSel=0;sndUi(1);hudTimer=0; }\n        else if(setOpen){\n            int rows=setRows();\n            for(i=0;i<rows;i++) if(ty>=30+i*26&&ty<52+i*26){ setSel=i; setChange(tx<128?-1:1); sndUi(0); }\n        }')
+    # Spectator camera follows a surviving bot without changing the player index or score.
+    once('        Car *p=&cars[playerIdx];\n        float s,c;', '        Car *p=&cars[playerIdx];\n        float s,c;\n        if(gmode==GM_DERBY && !p->alive && state==ST_PLAY){int j;for(j=0;j<ncars;j++)if(cars[j].alive){p=&cars[j];break;}}')
+    once('fpEff=(state==ST_END)?0:camMode;', 'fpEff=(state==ST_END || p!=&cars[playerIdx])?0:camMode;')
+    if 'GS_FREE_DRIVE' in m:raise RuntimeError('V13 leftover free-drive state')
+    return m

@@ -70,12 +70,12 @@ try:
  m=apply_gas(m)
  outputs={'main.c':m,'drivers.h':d,'audio.h':au}
  if not a.staged:
-  for n in ('cars.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','desertdata.h','deserttown.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
+  for n in ('cars.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','desertdata.h','deserttown.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
  if a.check:print('All source patterns matched; no files written.');sys.exit(0)
  if not a.staged:
   backup=R/'before_v10';backup.mkdir(exist_ok=False)
   for n in outputs:
    if (R/n).exists():shutil.copy2(R/n,backup/n)
  for n,v in outputs.items():(R/n).write_text(v,encoding='utf-8')
- print('V12 applied: Desert Town fixes and Gas Station free drive.')
+ print('V13 applied: Gas Station Wrecking and timed Derby.')
 except (OSError,RuntimeError) as e:print('ERROR:',e,file=sys.stderr);sys.exit(1)

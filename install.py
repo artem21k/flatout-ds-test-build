@@ -79,6 +79,12 @@ try:
  m,d,au=apply_v19(m,d,au)
  m=apply_watercanal(m)
  m=apply_derby_bsp(m)
+ # V23 HUD and DS-specific renderer load shedding (race map IDs unchanged).
+ m=once(m,'"WATER CANAL 1"','"WATER CANAL"','Water Canal name')
+ m=once(m,'else siprintf(b,"%s  %s",TESTRUN?"TEST":"RALLY",mapName[mapId]);','else siprintf(b,"%s",mapName[mapId]);','race HUD map name only')
+ m=once(m,'if(gmode!=GM_DERBY)drawGround(ex,ez);','if(gmode!=GM_DERBY && mapId!=WC_MAP)drawGround(ex,ez);','Water Canal low-cost backing')
+ m=once(m,'if(lodArr[k]==0) lodArr[k]=1;','if(lodArr[k]==0) lodArr[k]=1;\n            if(mapId==WC_MAP && lodArr[k]<2) lodArr[k]=2;','Water Canal opponents low-poly LOD')
+
  outputs={'main.c':m,'maps.h':maps,'drivers.h':d,'audio.h':au}
  if not a.staged:
   for n in ('cars.h','skins.h','carimgs.h','carinterior.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','parkinglot.h','parkinglot_render.h','parkinglot_art.h','roof_metal.h','watercanal_data.h','watercanal_art.h','watercanal.h','derby_bsp.h','derby_bsp_data.h','derby_bsp_art.h','derby_bsp_render.h','desertdata.h','deserttown.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
@@ -88,5 +94,5 @@ try:
   for n in outputs:
    if (R/n).exists():shutil.copy2(R/n,backup/n)
  for n,v in outputs.items():(R/n).write_text(v,encoding='utf-8')
- print('V22 applied: six Derby arenas, all four race tracks retained.')
+ print('V23 applied: Water Canal corrected; all other arenas and race tracks retained.')
 except (OSError,RuntimeError) as e:print('ERROR:',e,file=sys.stderr);sys.exit(1)

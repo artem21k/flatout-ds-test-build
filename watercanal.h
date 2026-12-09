@@ -4,16 +4,17 @@
 #include "watercanal_art.h"
 static unsigned char wcBroken[WC_PROPS];
 static int wcTexOn;
-static int wcV[WC_N][7][3];
+static short wcV[WC_N][7][3]; /* world coordinates in 1/32 m */
 static float wcPropRadius(int k){return k==5?1.0f:k==7?1.1f:k==4||k==6?.35f:.55f;}
 static float wcPropH(int k){return k==4?4.2f:k==6?2.7f:k==5?1.0f:k==3?.28f:k==7?1.2f:.8f;}
 static void wcTexture(int active){
     static const int ids[]={TX_ROAD_SAND,TX_ROAD_DIRT,TX_GRASS,TX_WALL,TX_BLOCK};
     static const int bytes[]={8192,8192,8192,4096,8192};
-    static const unsigned short *const src[]={wcConcreteTex,wcAsphaltTex,wcGrassTex,wcWallTex,wcRoofTex};
+    static const unsigned short *const src[]={wcConcreteTex,wcAsphaltTex,wcGrassTex,wcWallTex,wcFenceTex};
     int i;u32 old;
     if(wcTexOn==active)return;
     for(i=0;i<5;i++)if(texDefs[ids[i]].w*texDefs[ids[i]].h*2!=bytes[i] || !texId[ids[i]] || !glGetTexturePointer(texId[ids[i]]))return;
+    for(i=0;i<5;i++) DC_FlushRange(active?src[i]:texDefs[ids[i]].data,bytes[i]);
     old=vramSetPrimaryBanks(VRAM_A_LCD,VRAM_B_LCD,VRAM_C_LCD,VRAM_D_LCD);
     for(i=0;i<5;i++)dmaCopy(active?src[i]:texDefs[ids[i]].data,glGetTexturePointer(texId[ids[i]]),bytes[i]);
     vramRestorePrimaryBanks(old);curTex=-1;wcTexOn=active;
@@ -21,9 +22,9 @@ static void wcTexture(int active){
 static void wcBuild(void){
     int i,k;memset(wcBroken,0,sizeof wcBroken);
     for(i=0;i<WC_N;i++)for(k=0;k<7;k++){
-        wcV[i][k][0]=(floattof32(roadX[i]+nrmX[i]*wcOff[i][k])/8)*8;
-        wcV[i][k][1]=(floattof32(wcHeight[i][k])/8)*8;
-        wcV[i][k][2]=(floattof32(roadZ[i]+nrmZ[i]*wcOff[i][k])/8)*8;
+        wcV[i][k][0]=(short)lroundf((roadX[i]+nrmX[i]*wcOff[i][k])*32.0f);
+        wcV[i][k][1]=(short)lroundf(wcHeight[i][k]*32.0f);
+        wcV[i][k][2]=(short)lroundf((roadZ[i]+nrmZ[i]*wcOff[i][k])*32.0f);
     }
 }
 static float wcSurface(int i,float x,float z){
@@ -46,28 +47,61 @@ static float wcSurface(int i,float x,float z){
         }
     }return roadH[i];
 }
+/* Fixed-point local vertex values. 1/32 m world -> 1/4096 local, scaled by 8. */
 static void wcVertex(int i,int k,int cx,int cy,int cz,int u,int v){
-    tv(u,v,(wcV[i][k][0]-cx)/8,(wcV[i][k][1]-cy)/8,(wcV[i][k][2]-cz)/8);
+    tv(u,v,(wcV[i][k][0]-cx)*16,(wcV[i][k][1]-cy)*16,(wcV[i][k][2]-cz)*16);
+}
+static void wcBacking(void){
+    int x,z,ix=(int)floorf(camXi/40.0f),iz=(int)floorf(camZi/40.0f);
+    useTex(TX_GRASS);
+    for(z=iz-1;z<=iz+1;z++)for(x=ix-1;x<=ix+1;x++){
+        glPushMatrix();mtxT(inttof32(x*40+20),floattof32(-2.4f),inttof32(z*40+20));mtxS(inttof32(20),inttof32(1),inttof32(20));
+        glBegin(QUADS_MODE);glColor3b(190,190,190);
+        tv(0,0,-4096,0,-4096);tv(4096,0,4096,0,-4096);tv(4096,4096,4096,0,4096);tv(0,4096,-4096,0,4096);
+        glEnd();glPopMatrix(1);
+    }
+}
+static void wcDrawStrip(int i,int j,int k,int cx,int cy,int cz,int v0,int v1){
+    /* Repeat the real tile roughly every 8 m, independently of strip width. */
+    int u0=(int)((wcOff[i][k]+32.0f)*128),u1=(int)((wcOff[i][k+1]+32.0f)*128);
+    int u2=(int)((wcOff[j][k+1]+32.0f)*128),u3=(int)((wcOff[j][k]+32.0f)*128);
+    int shade=(k==2||k==3)?255:(k==1||k==4)?242:226;
+    glColor3b(shade,shade,shade);
+    wcVertex(i,k,cx,cy,cz,u0,v0);wcVertex(i,k+1,cx,cy,cz,u1,v0);
+    wcVertex(j,k+1,cx,cy,cz,u2,v1);wcVertex(j,k,cx,cy,cz,u3,v1);
 }
 static void wcDrawRoad(void){
-    int i,k,pass,range=perfLevel>=2?48:72;
-    for(pass=0;pass<3;pass++){
-        useTex(pass==0?TX_ROAD_SAND:pass==1?TX_ROAD_DIRT:TX_GRASS);
-        for(i=0;i<WC_N;i++){
-            int j=(i+1)%WC_N,cx=segTx[i]/8*8,cy=segTy[i]/8*8,cz=segTz[i]/8*8;
-            int v0=(i*256)%1024,v1=v0+256;
-            if((wcConcrete[i] && pass!=0)||(!wcConcrete[i] && pass==0))continue;
-            if(iabs(segCx[i]-camXi)>range || iabs(segCz[i]-camZi)>range || !inView(segCx[i],segCz[i],28))continue;
-            glPushMatrix();mtxT(cx,cy,cz);mtxS(inttof32(8),inttof32(8),inttof32(8));glBegin(QUADS_MODE);
-            for(k=0;k<6;k++){
-                int road=(k==2||k==3),mat=road?(wcConcrete[i]?0:1):(wcConcrete[i]?0:(k==0||k==5?2:1));
-                int u0=k*512,u1=u0+512;
-                if(mat!=pass)continue;
-                if(road)glColor3b(255,255,255);else glColor3b(225,225,225);
-                wcVertex(i,k,cx,cy,cz,u0,v0);wcVertex(i,k+1,cx,cy,cz,u1,v0);
-                wcVertex(j,k+1,cx,cy,cz,u1,v1);wcVertex(j,k,cx,cy,cz,u0,v1);
-            }glEnd();glPopMatrix(1);
+    unsigned a;int k,pass,range=perfLevel>=2?40:55;
+    wcBacking();
+    for(a=0;a<WC_SPANS;a++){
+        int i=wcSpanStart[a],step=wcSpanStep[a],j=(i+step)%WC_N;
+        int cx=(wcV[i][3][0]+wcV[j][3][0])/2,cy=(wcV[i][3][1]+wcV[j][3][1])/2,cz=(wcV[i][3][2]+wcV[j][3][2])/2;
+        int v0=(i*410)%1024,v1=v0+step*410;
+        if(iabs(cx/32-camXi)>range||iabs(cz/32-camZi)>range||!inView(cx/32,cz/32,29))continue;
+        glPushMatrix();mtxT(cx*128,cy*128,cz*128);mtxS(inttof32(8),inttof32(8),inttof32(8));
+        if(wcConcrete[i]){
+            useTex(TX_ROAD_SAND);glBegin(QUADS_MODE);
+            for(k=0;k<6;k++)wcDrawStrip(i,j,k,cx,cy,cz,v0,v1);
+            glEnd();
+            /* Original wire-fence texture at the bank top: one thin quad per side. */
+            if(wcTexOn && iabs(cx/32-camXi)<36 && iabs(cz/32-camZi)<36){
+                useTex(TX_BLOCK);glBegin(QUADS_MODE);glColor3b(215,215,215);
+                for(k=0;k<=6;k+=6){
+                    int x0=(wcV[i][k][0]-cx)*16,y0=(wcV[i][k][1]-cy)*16,z0=(wcV[i][k][2]-cz)*16;
+                    int x1=(wcV[j][k][0]-cx)*16,y1=(wcV[j][k][1]-cy)*16,z1=(wcV[j][k][2]-cz)*16;
+                    tv(v0,1023,x0,y0,z0);tv(v1,1023,x1,y1,z1);
+                    tv(v1,0,x1,y1+640,z1);tv(v0,0,x0,y0+640,z0);
+                }glEnd();
+            }
+        }else{
+            /* Asphalt center, concrete pavements, grass shoulders. */
+            for(pass=0;pass<3;pass++){
+                useTex(pass==0?TX_ROAD_DIRT:pass==1?TX_ROAD_SAND:TX_GRASS);glBegin(QUADS_MODE);
+                for(k=0;k<6;k++)if((k==2||k==3?0:k==1||k==4?1:2)==pass)wcDrawStrip(i,j,k,cx,cy,cz,v0,v1);
+                glEnd();
+            }
         }
+        glPopMatrix(1);
     }
 }
 static void wcBox(float x,float y,float z,float w,float h,float d,int tex,int r,int g,int b){
@@ -78,23 +112,28 @@ static void wcBox(float x,float y,float z,float w,float h,float d,int tex,int r,
     glPopMatrix(1);
 }
 static void wcDrawScene(void){
-    unsigned i;
-    for(i=0;i<WC_BOXES;i++){
+    unsigned i;int band,boxBudget=18,propBudget=18,range=perfLevel>=2?42:56;
+    /* Always prioritize close geometry; distant structures have one five-face box. */
+    for(band=0;band<2;band++)for(i=0;i<WC_BOXES;i++){
         const WCBox *b=&wcBoxes[i];int m=(int)fmaxf(b->hw,b->hd)+3;
-        if(iabs((int)b->x-camXi)>70+m || iabs((int)b->z-camZi)>70+m || !inView((int)b->x,(int)b->z,m))continue;
-        if(b->type==0){
-            wcBox(b->x,b->y,b->z,b->hw,b->h,b->hd,TX_WALL,220,220,218);
-            wcBox(b->x,b->y+b->h,b->z,b->hw+.07f,.12f,b->hd+.07f,TX_BLOCK,210,210,210);
-        }else wcBox(b->x,b->y,b->z,b->hw,b->h,b->hd,TX_ROAD_SAND,177,174,165);
+        int dx=iabs((int)b->x-camXi),dz=iabs((int)b->z-camZi),near=dx<=26+m&&dz<=26+m;
+        if(near!=(band==0)||dx>range+m||dz>range+m||!inView((int)b->x,(int)b->z,m))continue;
+        if(boxBudget<=0&&band==1)continue;
+        /* Bridge decks must remain present even when background budget is exhausted. */
+        if(boxBudget<=0&&b->type==0)continue;
+        boxBudget--;
+        if(b->type==0)wcBox(b->x,b->y,b->z,b->hw,b->h,b->hd,TX_WALL,225,225,222);
+        else wcBox(b->x,b->y,b->z,b->hw,b->h,b->hd,TX_ROAD_SAND,195,192,183);
     }
-    for(i=0;i<WC_PROPS;i++){
-        const WCProp *p=&wcProps[i];int k=p->type;float r=wcPropRadius(k),h=wcPropH(k);
-        if(iabs((int)p->x-camXi)>50 || iabs((int)p->z-camZi)>50 || !inView((int)p->x,(int)p->z,3))continue;
-        if(wcBroken[i]){if(k==4||k==5||k==6)wcBox(p->x,p->y,p->z,r+.45f,.12f,r*.4f,TX_WHITE,87,84,78);continue;}
+    for(band=0;band<2;band++)for(i=0;i<WC_PROPS;i++){
+        const WCProp *p=&wcProps[i];int k=p->type,dx=iabs((int)p->x-camXi),dz=iabs((int)p->z-camZi),near=dx<=20&&dz<=20;
+        float r=wcPropRadius(k),h=wcPropH(k);
+        if(near!=(band==0)||dx>38||dz>38||!inView((int)p->x,(int)p->z,3)||wcBroken[i]||(propBudget<=0&&band==1))continue;
+        propBudget--;
         if(k==4||k==6){
             wcBox(p->x,p->y,p->z,.12f,h,.12f,TX_WHITE,115,119,122);
-            wcBox(p->x,p->y+h-.35f,p->z,k==4?.62f:.95f,.35f,.25f,TX_WHITE,190,183,145);
-        }else if(k==5){wcBox(p->x,p->y,p->z,r,h,.15f,TX_WHITE,123,116,94);}
+            if(near)wcBox(p->x,p->y+h-.35f,p->z,k==4?.62f:.95f,.35f,.25f,TX_WHITE,190,183,145);
+        }else if(k==5)wcBox(p->x,p->y,p->z,r,h,.15f,TX_WHITE,123,116,94);
         else wcBox(p->x,p->y,p->z,r,h,r,k==2?TX_BARREL:k==3?TX_TIRES:TX_WHITE,k==7?88:172,k==7?103:138,k==7?83:95);
     }
 }
@@ -102,7 +141,9 @@ static void wcCollide(Car *c){
     unsigned i;
     if(!c->alive)return;
     for(i=0;i<WC_PROPS;i++){
-        const WCProp *p=&wcProps[i];float rr=wcPropRadius(p->type)+c->cr,dx,dz;
+        const WCProp *p=&wcProps[i];float rr,dx,dz;
+        if(wcBroken[i]||fabsf(c->x-p->x)>6.0f||fabsf(c->z-p->z)>6.0f)continue;
+        rr=wcPropRadius(p->type)+c->cr;
         if(wcBroken[i]||fabsf(c->x-p->x)>rr||fabsf(c->z-p->z)>rr||c->y>p->y+wcPropH(p->type)+.3f||c->y+1.1f<p->y)continue;
         dx=c->x-p->x;dz=c->z-p->z;if(dx*dx+dz*dz>=rr*rr)continue;
         if(fabsf(c->spd)<1.0f)continue;

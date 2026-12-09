@@ -25,6 +25,7 @@ static void wcDrawRoad(void);
 static void wcDrawScene(void);
 static void wcCollide(Car *c);
 static float wcSurface(int i,float x,float z);
+static void wcAttitude(int i,float x,float z,float sn,float cs,float *pitch,float *roll);
 static int  treeCull=85;''')
     once('trackHilly=(which==0||which==1||which==2);','trackHilly=(which>=0&&which<=3);')
     once('    if(trackHilly){                       /* RALLY FOREST:', '''    if(which==3){npts=WC_N;for(i=0;i<npts;i++){roadX[i]=wcRoute[i][0];roadZ[i]=wcRoute[i][1];}}
@@ -42,7 +43,7 @@ static int  treeCull=85;''')
     once('            if(mapId==3)dtDrawScene();','            if(mapId==WC_MAP)wcDrawScene();\n            else if(mapId==3)dtDrawScene();')
     once('#include "deserttown.h"','#include "deserttown.h"\n#include "watercanal.h"')
     # Banking follows the sampled cross section, same as contact height.
-    once('        if(mapId==3 && dtNearBranch(i)){','        if(mapId==WC_MAP){\n            pitchG=(wcSurface(i,c->x+c->sn,c->z-c->cs)-wcSurface(i,c->x-c->sn,c->z+c->cs))*.5f;\n            rollG=(wcSurface(i,c->x+c->cs,c->z+c->sn)-wcSurface(i,c->x-c->cs,c->z-c->sn))*.5f;\n        }\n        if(mapId==3 && dtNearBranch(i)){')
+    once('        if(mapId==3 && dtNearBranch(i)){','        if(mapId==WC_MAP){\n            wcAttitude(i,c->x,c->z,c->sn,c->cs,&pitchG,&rollG);\n        }\n        if(mapId==3 && dtNearBranch(i)){')
     # Keep old lap records in the same slots; add fourth race.
     once('static float trackLen[3];','static float trackLen[4];')
     once('buildTrack(2); trackLen[2]=trackTotal;','buildTrack(2); trackLen[2]=trackTotal;\n    buildTrack(3); trackLen[3]=trackTotal;')

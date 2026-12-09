@@ -6,7 +6,7 @@
 #define GS_FX 8
 #define GS_HALF 65.0f
 enum { GS_CONE,GS_TIRE,GS_CART,GS_CRATE,GS_PUMP,GS_POST,GS_SIGN,GS_RAIL,GS_LAMP,GS_GLASS,GS_BILLBOARD,GS_SHELTER,GS_BUSH,GS_BOOTH,GS_BARREL };
-typedef struct {float x,z,hx,hz,h,dx,dz,vx,vz; unsigned char kind,group,broken;} GSProp;
+typedef struct {float x,z,hx,hz,h,dx,dz,vx,vz; unsigned char kind,group,broken; float baseY;} GSProp;
 typedef struct {float x,z,hx,hz,h,fall; int red,down;} GSRoof;
 typedef struct {float x,z,y; int tick;} GSFx;
 static float gsBaseY(float x,float z){
@@ -18,10 +18,28 @@ static float gsBaseY(float x,float z){
 }
 static GSProp gsProps[GS_MAX]; static int gsN;
 static int gsMall;
+#if defined(DA_BSP_ENABLED)
+#define GS_CELL 8
+#define GS_WORDS ((GS_MAX+31)/32)
+static unsigned int gsGrid[GS_CELL*GS_CELL][GS_WORDS];
+static int gsGridReady;
+static float gsGridScale;
+static int gsCell(float v){int x=(int)((v+arenaH)*gsGridScale);return x<0?0:x>=GS_CELL?GS_CELL-1:x;}
+static void gsGridBuild(void){
+    int i,x,z;memset(gsGrid,0,sizeof gsGrid);gsGridScale=GS_CELL/(2.0f*arenaH);
+    for(i=0;i<gsN;i++){
+        const GSProp *p=&gsProps[i];int x0=gsCell(p->x-p->hx-4.0f),x1=gsCell(p->x+p->hx+4.0f),z0=gsCell(p->z-p->hz-4.0f),z1=gsCell(p->z+p->hz+4.0f);
+        for(z=z0;z<=z1;z++)for(x=x0;x<=x1;x++)gsGrid[z*GS_CELL+x][i>>5]|=1u<<(i&31);
+    }gsGridReady=1;
+}
+#endif
 static GSRoof gsRoofs[GS_ROOFS]; static GSFx gsFx[GS_FX]; static int gsNext;
 static void gsAdd(int kind,float x,float z,float hx,float hz,float h,int group){
     if(gsN>=GS_MAX)return;
-    gsProps[gsN++]=(GSProp){x,z,hx,hz,h,0,0,0,0,(unsigned char)kind,(unsigned char)group,0};
+#ifdef DA_BSP_ENABLED
+    gsGridReady=0;
+#endif
+    gsProps[gsN++]=(GSProp){x,z,hx,hz,h,0,0,0,0,(unsigned char)kind,(unsigned char)group,0,gsBaseY(x,z)};
 }
 static void gsRoof(int i,float x,float z,float hx,float hz,float h,int red,int alongX){
     int j,k; gsRoofs[i]=(GSRoof){x,z,hx,hz,h,0,red,0};
@@ -68,7 +86,7 @@ static void gsBurst(float x,float z,float y){
 }
 static void gsBreak(GSProp *p,float vx,float vz){
     p->broken=1;p->vx=vx*0.28f;p->vz=vz*0.28f;
-    if(p->kind==GS_PUMP)gsBurst(p->x,p->z,gsBaseY(p->x,p->z)+1.2f);
+    if(p->kind==GS_PUMP)gsBurst(p->x,p->z,p->baseY+1.2f);
     if(p->kind==GS_POST&&p->group>0&&p->group<=GS_ROOFS){
         GSRoof *r=&gsRoofs[p->group-1];int i;
         if(!r->down){r->down=1;if(r->red)gsBurst(r->x,r->z,gsBaseY(r->x,r->z)+2.8f);
@@ -76,19 +94,30 @@ static void gsBreak(GSProp *p,float vx,float vz){
         }
     }
 }
+static void gsCollideOne(Car *c,GSProp *p){
+    float dx,dz,speed,loss;
+    if(p->broken)return;
+    dx=c->x-p->x;dz=c->z-p->z;
+    if(fabsf(dx)>p->hx+c->cr||fabsf(dz)>p->hz+c->cr)return;
+    if(c->y>p->baseY+p->h+0.8f||c->y+1.1f<p->baseY)return;
+    speed=c->vx*c->vx+c->vz*c->vz;
+    if(speed<0.30f)return;
+    loss=p->kind==GS_GLASS?0.97f:p->kind==GS_BUSH?0.985f:p->kind==GS_SHELTER?0.94f:p->kind==GS_CONE?0.99f:p->kind==GS_CRATE?0.97f:p->kind==GS_POST?0.77f:p->kind==GS_PUMP?0.84f:0.90f;
+    gsBreak(p,c->vx,c->vz);c->vx*=loss;c->vz*=loss;
+    if(c->isPlayer&&p->kind>=GS_PUMP)shake=clampf(shake+0.12f,0,0.7f);
+}
 static void gsCollide(Car *c){
     int i;if(!c->alive)return;
-    for(i=0;i<gsN;i++){
-        GSProp *p=&gsProps[i];float dx,dz,speed,loss;
-        if(p->broken || c->y>gsBaseY(p->x,p->z)+p->h+0.8f || c->y+1.1f<gsBaseY(p->x,p->z))continue;
-        dx=c->x-p->x;dz=c->z-p->z;
-        if(fabsf(dx)>p->hx+c->cr||fabsf(dz)>p->hz+c->cr)continue;
-        speed=c->vx*c->vx+c->vz*c->vz;
-        if(speed<0.30f)continue;
-        loss=p->kind==GS_GLASS?0.97f:p->kind==GS_BUSH?0.985f:p->kind==GS_SHELTER?0.94f:p->kind==GS_CONE?0.99f:p->kind==GS_CRATE?0.97f:p->kind==GS_POST?0.77f:p->kind==GS_PUMP?0.84f:0.90f;
-        gsBreak(p,c->vx,c->vz);c->vx*=loss;c->vz*=loss;
-        if(c->isPlayer&&p->kind>=GS_PUMP)shake=clampf(shake+0.12f,0,0.7f);
+#ifdef DA_BSP_ENABLED
+    if(gsGridReady&&c->cr<=4.0f){
+        const unsigned int *row=gsGrid[gsCell(c->z)*GS_CELL+gsCell(c->x)];
+        for(i=0;i<GS_WORDS;i++){
+            unsigned int bits=row[i];
+            while(bits){int b=__builtin_ctz(bits),idx=(i<<5)+b;bits&=bits-1u;if(idx<gsN)gsCollideOne(c,&gsProps[idx]);}
+        }return;
     }
+#endif
+    for(i=0;i<gsN;i++)gsCollideOne(c,&gsProps[i]);
 }
 static void gsUpdate(void){
     int i;for(i=0;i<gsN;i++)if(gsProps[i].broken){GSProp *p=&gsProps[i];p->dx=clampf(p->dx+p->vx*DT,-4,4);p->dz=clampf(p->dz+p->vz*DT,-4,4);p->vx*=0.88f;p->vz*=0.88f;}

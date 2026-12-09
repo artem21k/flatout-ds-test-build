@@ -111,7 +111,8 @@ static void gsDrawProps(void){
         if((d2>32*32)!=(pass!=0))continue;
         if(d2>(75-perfLevel*10)*(75-perfLevel*10)||!gsVisible(x,z,7))continue;
         if(pass && perfLevel>=1 && p->kind==GS_CONE && (i&1))continue;
-        gsPropYOffset=gsBaseY(x,z);
+        if(gsBudget<5){gsPropYOffset=0;return;}
+        gsPropYOffset=p->broken?gsBaseY(x,z):p->baseY;
         if(p->broken){
             if(perfLevel>=2&&(i&1))continue;
             if(p->kind==GS_GLASS){gsBox(x,.055f+(i%5)*.05f,z,p->hx,.045f,p->hz+.35f,124,169,170,TX_WHITE);continue;}

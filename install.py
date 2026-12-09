@@ -83,7 +83,7 @@ try:
  m=once(m,'"WATER CANAL 1"','"WATER CANAL"','Water Canal name')
  m=once(m,'else siprintf(b,"%s  %s",TESTRUN?"TEST":"RALLY",mapName[mapId]);','else siprintf(b,"%s",mapName[mapId]);','race HUD map name only')
  m=once(m,'if(gmode!=GM_DERBY)drawGround(ex,ez);','if(gmode!=GM_DERBY && mapId!=WC_MAP)drawGround(ex,ez);','Water Canal low-cost backing')
- m=once(m,'if(lodArr[k]==0) lodArr[k]=1;','if(lodArr[k]==0) lodArr[k]=1;\n            if(mapId==WC_MAP && lodArr[k]<2) lodArr[k]=2;','Water Canal opponents low-poly LOD')
+ m=once(m,'if(lodArr[k]==0) lodArr[k]=1;','if(lodArr[k]==0) lodArr[k]=1;\n            if((mapId==WC_MAP || (DA_IS_MAP(mapId) && (d2>18.0f*18.0f || perfLevel>=1))) && lodArr[k]<2) lodArr[k]=2;','Water Canal and Derby opponents low-poly LOD')
 
  outputs={'main.c':m,'maps.h':maps,'drivers.h':d,'audio.h':au}
  if not a.staged:
@@ -94,5 +94,5 @@ try:
   for n in outputs:
    if (R/n).exists():shutil.copy2(R/n,backup/n)
  for n,v in outputs.items():(R/n).write_text(v,encoding='utf-8')
- print('V23 applied: Water Canal corrected; all other arenas and race tracks retained.')
+ print('V24 applied: Derby spatial collision, complete arena shells, and batched Water Canal.')
 except (OSError,RuntimeError) as e:print('ERROR:',e,file=sys.stderr);sys.exit(1)

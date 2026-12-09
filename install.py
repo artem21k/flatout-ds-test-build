@@ -9,6 +9,7 @@ from gas_patch import apply_gas
 from depth_patch import apply_depth
 from v18_patch import apply_v18
 from v19_patch import apply_v19
+from watercanal_patch import apply_watercanal
 P=pathlib.Path(__file__).resolve().parent
 parser=argparse.ArgumentParser();parser.add_argument('repo',nargs='?',default='.');parser.add_argument('--check',action='store_true');parser.add_argument('--staged',action='store_true');a=parser.parse_args();R=pathlib.Path(a.repo).resolve()
 def read(n):return (R/n).read_text(encoding='utf-8')
@@ -75,14 +76,15 @@ try:
  m=apply_fo2(m)
  m,d,au=apply_v18(m,d,au)
  m,d,au=apply_v19(m,d,au)
+ m=apply_watercanal(m)
  outputs={'main.c':m,'maps.h':maps,'drivers.h':d,'audio.h':au}
  if not a.staged:
-  for n in ('cars.h','skins.h','carimgs.h','carinterior.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','parkinglot.h','parkinglot_render.h','parkinglot_art.h','roof_metal.h','desertdata.h','deserttown.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
+  for n in ('cars.h','skins.h','carimgs.h','carinterior.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','parkinglot.h','parkinglot_render.h','parkinglot_art.h','roof_metal.h','watercanal_data.h','watercanal_art.h','watercanal.h','desertdata.h','deserttown.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
  if a.check:print('All source patterns matched; no files written.');sys.exit(0)
  if not a.staged:
   backup=R/'before_v10';backup.mkdir(exist_ok=False)
   for n in outputs:
    if (R/n).exists():shutil.copy2(R/n,backup/n)
  for n,v in outputs.items():(R/n).write_text(v,encoding='utf-8')
- print('V19 applied: 26 car definitions, 26 visible, new models and FO2 technical stats.')
+ print('V21 applied: Water Canal 1 added, previous V20 cars and maps preserved.')
 except (OSError,RuntimeError) as e:print('ERROR:',e,file=sys.stderr);sys.exit(1)

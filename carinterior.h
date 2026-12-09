@@ -8,7 +8,7 @@ static inline int innerU(int tile,int f){ return ((tile&3)*ENGINE_TILE_W<<4)+8+(
 static inline int innerV(int tile,int f){ return ((tile>>2)*ENGINE_TILE_H<<4)+8+((f*((ENGINE_TILE_H-1)<<4))>>12); }
 /* Indexes are stable in cars.h: Banger 10, Chili Pepper 14. */
 /* Reuse existing tiles for new cars; keep atlas within its 64x64 allocation. */
-static inline int innerTile(int m){ static const unsigned char t[NCARDEF]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,15,1,2,12,20}; return t[m]; }
+static inline int innerTile(int m){ static const unsigned char t[NCARDEF]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,15,1,2,12,20,2}; return t[m]; }
 static inline int innerRear(int model){ return model==10 || model==14; }
 static inline void innerSolid(const int *a,const int *b,const int *cc,const int *dd,int C,int S)
 {

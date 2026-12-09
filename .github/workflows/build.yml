@@ -16,6 +16,7 @@ on:
       - 'v19_patch.py'
       - 'watercanal_patch.py'
       - 'memory_pack.py'
+      - 'derby_bsp_patch.py'
       - 'icon.bmp'
       - 'nitrofiles/**'
       - 'music/**'
@@ -35,7 +36,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare and validate game sources (V21 Water Canal)
+      - name: Prepare and validate game sources (V23 Water Canal fix)
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/flatout-src"
@@ -47,7 +48,7 @@ jobs:
           dst = pathlib.Path(os.environ['GAME_SRC'])
           required = ('main.c','audio.h','textures.h','cars.h','sounds.h',
                       'images.h','carimgs.h','maps.h','forestatlas.h',
-                      'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h','desertdata.h','deserttown.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','parkinglot.h','parkinglot_render.h','parkinglot_art.h','roof_metal.h','watercanal_data.h','watercanal_art.h','watercanal.h')
+                      'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h','desertdata.h','deserttown.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','parkinglot.h','parkinglot_render.h','parkinglot_art.h','roof_metal.h','watercanal_data.h','watercanal_art.h','watercanal.h','derby_bsp.h','derby_bsp_data.h','derby_bsp_art.h','derby_bsp_render.h')
           for folder in (root, root/'source'):
               for pattern in ('*.c','*.h'):
                   for p in sorted(folder.glob(pattern)):
@@ -120,8 +121,8 @@ jobs:
           require(r'\bMD_SWITCHBLADE\b', drivers, 'V18 driver enum')
           require(r'\bMD_LENTUS\b', drivers, 'V19 Lentus assignment')
           require(r'\bV15_FOREST_SEAMS\b', read('maps.h'), 'V15 Forest and Harvest geometry')
-          require(r'\bplDrawArena\(\)', main, 'Parking Lot render')
-          require(r'\bplBuild\(\)', main, 'Parking Lot setup')
+          require(r'\bdaDrawArena\(\)', main, 'V22 BSP arenas render')
+          require(r'\bdaBuild\(map\)', main, 'V22 arena setup')
           require(r'\bgsFinishArena\(\)', main, 'score-based arena ending')
           require(r'\bgsScoreHit\(', main, 'actual damage scoring')
           require(r'\bgsCollide\(&cars\[i\]\)', main, 'Gas Station collision')
@@ -209,6 +210,7 @@ jobs:
           make -C proj TARGET=Flatout-DS
           test -s proj/Flatout-DS.elf
           "$DEVKITARM/bin/arm-none-eabi-size" proj/Flatout-DS.elf
+          "$DEVKITARM/bin/arm-none-eabi-size" -A proj/Flatout-DS.elf
 
       - name: Package NDS with ARM7 and NitroFS
         run: |

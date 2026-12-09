@@ -12,6 +12,9 @@ on:
       - 'menu_patch.py'
       - 'gas_patch.py'
       - 'depth_patch.py'
+      - 'v18_patch.py'
+      - 'v19_patch.py'
+      - 'watercanal_patch.py'
       - 'icon.bmp'
       - 'nitrofiles/**'
       - 'music/**'
@@ -31,7 +34,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare and validate game sources (V15 map graphics)
+      - name: Prepare and validate game sources (V21 Water Canal)
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/flatout-src"
@@ -43,7 +46,7 @@ jobs:
           dst = pathlib.Path(os.environ['GAME_SRC'])
           required = ('main.c','audio.h','textures.h','cars.h','sounds.h',
                       'images.h','carimgs.h','maps.h','forestatlas.h',
-                      'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h','desertdata.h','deserttown.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','parkinglot.h','parkinglot_render.h','parkinglot_art.h','roof_metal.h')
+                      'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h','desertdata.h','deserttown.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','parkinglot.h','parkinglot_render.h','parkinglot_art.h','roof_metal.h','watercanal_data.h','watercanal_art.h','watercanal.h')
           for folder in (root, root/'source'):
               for pattern in ('*.c','*.h'):
                   for p in sorted(folder.glob(pattern)):
@@ -82,15 +85,15 @@ jobs:
           def require(pattern, source, label):
               if not re.search(pattern, source, re.M):
                   sys.exit(f'ERROR: Missing or mismatched V9 data: {label}. Use the V9 headers and workflow together.')
-          require(r'^\s*#define\s+NCARDEF\s+21\b', cars, '21 CarDef entries')
-          require(r'^\s*#define\s+NCARPLAY\s+20\b', cars, '20 garage entries')
-          require(r'\bSK_COUNT\s*=\s*39\b', skins, '39 skins')
+          require(r'^\s*#define\s+NCARDEF\s+26\b', cars, '26 CarDef entries')
+          require(r'^\s*#define\s+NCARPLAY\s+26\b', cars, '26 garage entries')
+          require(r'\bSK_COUNT\s*=\s*44\b', skins, '44 skins')
           require(r'^#define ENGINE_ATLAS_BYTES 2048\b', skins, 'V6 engine atlas')
           require(r'\bGL_RGB16\b', main, 'paletted engine texture')
           require(r'\bglColorTableEXT\(0,0,16,0,0,engineAtlasPal\)', main, 'engine palette upload')
           require(r'\bdrawCarInterior\(c,d,P,C,S,f100,lod\)', main, 'V6 interior render pass')
-          require(r'\bimgCarBig\s*\[21\]\s*\[6784\]', imgs, 'large garage images')
-          require(r'\bimgCarSmall\s*\[21\]\s*\[1728\]', imgs, 'small garage images')
+          require(r'\bimgCarBig\s*\[26\]\s*\[6784\]', imgs, 'large garage images')
+          require(r'\bimgCarSmall\s*\[26\]\s*\[1728\]', imgs, 'small garage images')
           require(r'\bskinData\s*\[\s*id\s*-\s*64\s*\]', main, 'separate driver skin ID range')
           require(r'\b64\s*\+\s*dv->skin\[m3\]', main, 'driver skin assignment')
           require(r'\bcarSel\s*\+\s*1\s*\)\s*%\s*NCARPLAY', main, 'garage navigation')
@@ -105,8 +108,16 @@ jobs:
           require(r'\bv10HudTrack\(\)', main, 'V10 track menu')
           require(r'\bV11_GAS_STATION\b', main, 'Gas Station arena')
           require(r'\bV13_ARENA_MODES\b', main, 'Gas Station arena modes')
+          require(r'\bV21_WATER_CANAL\b', main, 'Water Canal 1 integration')
+          require(r'\bwcCollide\(&cars\[i\]\)', main, 'Water Canal collisions')
+          require(r'\bv10TrackOrder\[4\]', main, 'four race maps')
           require(r'\bV14_PARKING_LOT\b', main, 'Parking Lot arena')
           require(r'\bV15_MAP_DEPTH\b', main, 'V15 W-buffer')
+          require(r'\bV17_FO2_PHYSICS\b', main, 'V17 FO2 technical physics')
+          require(r'\bfo2Spec\[NCARDEF\]', cars, 'FO2 separate physics table')
+          require(r'\bV18_NEW_CARS\b', main, 'V18 new powertrain')
+          require(r'\bMD_SWITCHBLADE\b', drivers, 'V18 driver enum')
+          require(r'\bMD_LENTUS\b', drivers, 'V19 Lentus assignment')
           require(r'\bV15_FOREST_SEAMS\b', read('maps.h'), 'V15 Forest and Harvest geometry')
           require(r'\bplDrawArena\(\)', main, 'Parking Lot render')
           require(r'\bplBuild\(\)', main, 'Parking Lot setup')
@@ -119,8 +130,8 @@ jobs:
           require(r'\bdtRampLip\(i,c->x,c->z\)', main, 'optional ramp launch')
           for name, source in [('carVmax', main), ('modelHit', main), ('engHi', audio), ('engModel', audio)]:
               m = re.search(r'\b'+name+r'\s*\[NCARDEF\]\s*=\s*\{([^}]+)\}', source)
-              if not m or len([x for x in m.group(1).split(',') if x.strip()]) != 21:
-                  sys.exit(f'ERROR: {name} must have 21 explicit entries.')
+              if not m or len([x for x in m.group(1).split(',') if x.strip()]) != 26:
+                  sys.exit(f'ERROR: {name} must have 26 explicit entries.')
           speed_values = re.search(r'\bcarVmax\s*\[NCARDEF\]\s*=\s*\{([^}]+)\}', main).group(1)
           if any(float(x.strip().rstrip('fF')) <= 0 for x in speed_values.split(',') if x.strip()):
               sys.exit('ERROR: Non-positive maximum speed in carVmax.')
@@ -140,7 +151,7 @@ jobs:
           write('main.c', main)
           write('maps.h', maps)
           write('audio.h', audio)
-          print('V15 source preflight passed: five map rendering fixes.')
+          print('V17 source preflight passed: separate FO2 technical physics and five map fixes.')
           PY
           sha256sum "$GAME_SRC"/{main.c,cars.h,skins.h,carimgs.h,drivers.h,audio.h,carinterior.h,desertdata.h,deserttown.h}
 

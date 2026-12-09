@@ -17,5 +17,9 @@ INSETTA SPORT,in game,3.2,6.4,5.5,4.6,4.9,2.6,FWD,205,estimate,5.3,estimate,5,le
 LANCEA,in game,2.7,6.0,3.2,6.8,3.7,2.8,RWD,194,estimate,5.55,estimate,5,legacy 5,5.567,193.98
 SPLITTER,in game,4.5,6.8,6.6,8.1,5.1,2.0,FWD,231,FO2 screenshot,5.09,estimate,5,FO2 screenshot,5.083,230.97
 VENOM,in game,4.0,7.4,4.3,8.7,5.5,2.4,RWD,220,FO2 screenshot,4.7,estimate,4,FO2 screenshot,4.7,219.98
-CTR,not implemented,2.2,4.6,6.6,4.8,1.5,2.4,FWD,181,FO2 screenshot,5.93,FO2 screenshot,4,FO2 screenshot,,
-CRUSADER,not implemented,3.1,6.0,6.6,6.7,4.4,2.8,4WD,201,estimate,5.55,estimate,5,legacy 5,,
+TRUCK,in game,3.0,7.6,7.8,10.0,10.0,9.0,RWD,190.0,V17 retained cap,,V17 acceleration retained,5,legacy/estimate,1.917,189.94
+FLATMOBILE,in game,10.0,10.0,2.1,10.0,2.3,9.0,RWD,549.0,FO2 screenshot,1.0,estimate / design target,5,legacy/estimate,1.017,548.94
+CTR,in game,2.2,4.6,6.6,4.8,1.5,2.4,FWD,181.0,FO2 screenshot,5.93,FO2 screenshot,4,FO2 screenshot,5.917,180.98
+SWITCHBLADE,in game,3.0,6.7,5.5,7.2,6.0,2.2,RWD,199.0,FO2 screenshot,5.35,estimate / design target,4,FO2 screenshot,5.35,198.98
+CRUSADER,in game,3.1,6.0,6.6,6.7,4.4,2.8,4WD,201.0,estimate,5.55,estimate / design target,5,legacy/estimate,5.567,200.98
+SCORPION,in game,4.0,6.0,4.3,6.0,6.0,2.6,RWD,219.0,FO2 screenshot,5.45,FO2 screenshot,4,FO2 screenshot,5.45,218.98

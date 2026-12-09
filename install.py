@@ -7,6 +7,7 @@ from desert_patch import apply_desert
 from menu_patch import apply_v10, apply_fo2
 from gas_patch import apply_gas
 from depth_patch import apply_depth
+from v18_patch import apply_v18
 P=pathlib.Path(__file__).resolve().parent
 parser=argparse.ArgumentParser();parser.add_argument('repo',nargs='?',default='.');parser.add_argument('--check',action='store_true');parser.add_argument('--staged',action='store_true');a=parser.parse_args();R=pathlib.Path(a.repo).resolve()
 def read(n):return (R/n).read_text(encoding='utf-8')
@@ -16,7 +17,7 @@ def once(s,old,new,label):
  return s.replace(old,new,1)
 try:
  m=read('main.c');d=read('drivers.h');au=read('audio.h');original=read('cars.h')
- if not re.search(r'^#define NCARDEF (10|21)\b',original,re.M):raise RuntimeError('Unexpected model count')
+ if not re.search(r'^#define NCARDEF (10|21|25)\b',original,re.M):raise RuntimeError('Unexpected model count')
  # New base models and custom skins must not overlap. Keep 8 VRAM texture slots.
  m=once(m,'if(id>=16) return skinData[id-16];','if(id>=64 && id-64<SK_COUNT) return skinData[id-64];','skinPtr custom IDs')
  m=once(m,'?16+dv->skin[m3]:c->model','?64+dv->skin[m3]:c->model','initCar skin IDs')
@@ -71,14 +72,15 @@ try:
  m=apply_gas(m)
  m,maps=apply_depth(m,read('maps.h'))
  m=apply_fo2(m)
+ m,d,au=apply_v18(m,d,au)
  outputs={'main.c':m,'maps.h':maps,'drivers.h':d,'audio.h':au}
  if not a.staged:
-  for n in ('cars.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','parkinglot.h','parkinglot_render.h','parkinglot_art.h','roof_metal.h','desertdata.h','deserttown.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
+  for n in ('cars.h','skins.h','carimgs.h','carinterior.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','parkinglot.h','parkinglot_render.h','parkinglot_art.h','roof_metal.h','desertdata.h','deserttown.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
  if a.check:print('All source patterns matched; no files written.');sys.exit(0)
  if not a.staged:
   backup=R/'before_v10';backup.mkdir(exist_ok=False)
   for n in outputs:
    if (R/n).exists():shutil.copy2(R/n,backup/n)
  for n,v in outputs.items():(R/n).write_text(v,encoding='utf-8')
- print('V17 applied: FO2 driving data, all-map depth and arena materials.')
+ print('V18 applied: 25 car definitions, 24 visible, new models and FO2 technical stats.')
 except (OSError,RuntimeError) as e:print('ERROR:',e,file=sys.stderr);sys.exit(1)

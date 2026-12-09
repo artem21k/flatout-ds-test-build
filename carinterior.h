@@ -7,6 +7,8 @@
 static inline int innerU(int tile,int f){ return ((tile&3)*ENGINE_TILE_W<<4)+8+((f*((ENGINE_TILE_W-1)<<4))>>12); }
 static inline int innerV(int tile,int f){ return ((tile>>2)*ENGINE_TILE_H<<4)+8+((f*((ENGINE_TILE_H-1)<<4))>>12); }
 /* Indexes are stable in cars.h: Banger 10, Chili Pepper 14. */
+/* Reuse existing tiles for new cars; keep atlas within its 64x64 allocation. */
+static inline int innerTile(int m){ static const unsigned char t[NCARDEF]={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,15,1,2,12,20}; return t[m]; }
 static inline int innerRear(int model){ return model==10 || model==14; }
 static inline void innerSolid(const int *a,const int *b,const int *cc,const int *dd,int C,int S)
 {
@@ -84,7 +86,7 @@ static void innerEquipment(const Car *c,const CarDef *d,int (*P)[NRING][2][3],in
     if(kind==0){ /* Front engine: 16:10 artwork, NOT the whole bonnet. */
         w=half*8/5; if(w>fit.w*4/5) w=fit.w*4/5;
         half=w*5/8; if(half<35) return; w=half*8/5;
-        innerBox(-w,w,y,y+h*3/4,mid-half,mid+half,c->model,f100*255/100,f100*255/100,f100*255/100,C,S,lod);
+        innerBox(-w,w,y,y+h*3/4,mid-half,mid+half,innerTile(c->model),f100*255/100,f100*255/100,f100*255/100,C,S,lod);
     } else if(kind==1){ /* Radiator only, front of rear-engine car. */
         w=fit.w*4/5;
         innerBox(-w,w,y,y+h*3/4,mid-half,mid+half,-1,100,110,116,C,S,lod);

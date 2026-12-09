@@ -1,0 +1,12 @@
+PASS: 25 CarDefs, 24 visible garage slots, 43 skin pointers, 25x2 icons.
+PASS: 126 old menu ratings unchanged; CTR geometry byte-identical to CTR Sport.
+PASS: new body geometry UV bounds, positive axle spacing, skin and damage ranges.
+PASS: 2400 interior draw cases; 25 front bays / 2 rear engines.
+PASS: 400 arena render commands; 54 arena scoring end-state cases; 35 spawn positions.
+PASS: V13, V14, V15, V17 and V18 patch anchor fixtures, rejection and idempotence.
+PASS: Python, YAML and Bash syntax; original maps, icon, arena headers unchanged.
+Host straight-line calibration: Flatmobile 0–100 1.017 s, 548.94 km/h terminal;
+CTR 5.917 s, 180.98 km/h; Scorpion 5.450 s, 218.98 km/h;
+Switchblade 5.350 s, 198.98 km/h; Crusader 5.567 s, 200.98 km/h.
+Truck retained V17 acceleration coefficient 1.04040; 190 km/h legacy nominal cap.
+No full ARM9 build, no emulator/hardware gameplay test. All times from host model.

@@ -15,6 +15,7 @@ on:
       - 'v18_patch.py'
       - 'v19_patch.py'
       - 'watercanal_patch.py'
+      - 'memory_pack.py'
       - 'icon.bmp'
       - 'nitrofiles/**'
       - 'music/**'
@@ -152,6 +153,8 @@ jobs:
           write('maps.h', maps)
           write('audio.h', audio)
           print('V17 source preflight passed: separate FO2 technical physics and five map fixes.')
+          subprocess.run([sys.executable, str(root/'memory_pack.py'), str(dst)], check=True)
+          print('V21.1 lossless asset packing completed in staging.')
           PY
           sha256sum "$GAME_SRC"/{main.c,cars.h,skins.h,carimgs.h,drivers.h,audio.h,carinterior.h,desertdata.h,deserttown.h}
 

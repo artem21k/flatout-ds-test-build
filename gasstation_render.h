@@ -18,10 +18,12 @@ static void gsUseSurface(int tex){
     else useTex(tex);
 }
 static int gsVisible(float x,float z,float margin){return fabsf(x-camXi)<100+margin && fabsf(z-camZi)<100+margin && inView((int)x,(int)z,(int)margin);}
+static float gsPropYOffset;
+static int gsPropBudget=240;
 static void gsBox(float x,float y,float z,float hx,float hy,float hz,int r,int g,int b,int tex){
     if(hx<=0||hy<=0||hz<=0||gsBudget<5)return;
     gsBudget-=5;
-    gsUseSurface(tex);glPushMatrix();mtxT(floattof32(x),floattof32(y),floattof32(z));mtxS(floattof32(hx),floattof32(hy),floattof32(hz));
+    gsUseSurface(tex);glPushMatrix();mtxT(floattof32(x),floattof32(y+gsPropYOffset),floattof32(z));mtxS(floattof32(hx),floattof32(hy),floattof32(hz));
     unitBoxTex(r,g,b,UV(16),UV(16),UV(16));glPopMatrix(1);
 }
 static void gsQuad(float x,float z,float hx,float hz,float y,int r,int g,int b,int tex){
@@ -101,7 +103,7 @@ static void gsDrawArena(void){
 }
 static void gsDrawProps(void){
     int i,pass;
-    gsBudget=240-perfLevel*24;
+    gsBudget=gsPropBudget-perfLevel*24;
     /* Nearby objects first, distant props simplified. */
     for(pass=0;pass<2;pass++)for(i=0;i<gsN;i++){
         GSProp *p=&gsProps[i];float x=p->x+p->dx,z=p->z+p->dz;
@@ -109,6 +111,7 @@ static void gsDrawProps(void){
         if((d2>32*32)!=(pass!=0))continue;
         if(d2>(75-perfLevel*10)*(75-perfLevel*10)||!gsVisible(x,z,7))continue;
         if(pass && perfLevel>=1 && p->kind==GS_CONE && (i&1))continue;
+        gsPropYOffset=gsBaseY(x,z);
         if(p->broken){
             if(perfLevel>=2&&(i&1))continue;
             if(p->kind==GS_GLASS){gsBox(x,.055f+(i%5)*.05f,z,p->hx,.045f,p->hz+.35f,124,169,170,TX_WHITE);continue;}
@@ -131,6 +134,7 @@ static void gsDrawProps(void){
             gsBox(x,1.65f,z,p->hx,.3f,p->hz,92,142,149,TX_WHITE);
             gsBox(x,2.3f,z,p->hx+.12f,.20f,p->hz+.12f,205,177,68,TX_WHITE);break;
         case GS_CONE:gsBox(x,.17f,z,.24f,.17f,.24f,224,79,29,TX_WHITE);gsBox(x,.405f,z,.21f,.065f,.21f,240,231,209,TX_WHITE);gsBox(x,.575f,z,.18f,.105f,.18f,224,79,29,TX_WHITE);break;
+        case GS_BARREL:gsBox(x,.47f,z,p->hx,.47f,p->hz,180,160,88,TX_BARREL);break;
         case GS_TIRE:gsBox(x,.29f,z,p->hx,.29f,p->hz,62,61,58,TX_TIRES);break;
         case GS_CART:if(gsMall){gsBox(x,.35f,z,.60f,.29f,.50f,124,135,133,TX_WHITE);gsBox(x,.76f,z,.60f,.07f,.50f,169,179,178,TX_WHITE);gsBox(x+.62f,.87f,z,.08f,.12f,.52f,188,58,40,TX_WHITE);break;}gsBox(x,.32f,z,p->hx,.30f,p->hz,164,82,45,TX_BARREL);gsBox(x,.83f,z,p->hx,.08f,p->hz,84,89,92,TX_WHITE);break;
         case GS_CRATE:gsBox(x,.45f,z,p->hx,.45f,p->hz,169,135,91,TX_BLOCK);break;
@@ -142,6 +146,7 @@ static void gsDrawProps(void){
         default:gsBox(x,.44f,z,p->hx,.44f,p->hz,131,65,47,TX_WHITE);break;
         }
     }
+    gsPropYOffset=0;
 }
 static void gsDrawFx(void){
     int i;

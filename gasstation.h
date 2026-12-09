@@ -5,10 +5,17 @@
 #define GS_ROOFS 7
 #define GS_FX 8
 #define GS_HALF 65.0f
-enum { GS_CONE,GS_TIRE,GS_CART,GS_CRATE,GS_PUMP,GS_POST,GS_SIGN,GS_RAIL,GS_LAMP,GS_GLASS,GS_BILLBOARD,GS_SHELTER,GS_BUSH,GS_BOOTH };
+enum { GS_CONE,GS_TIRE,GS_CART,GS_CRATE,GS_PUMP,GS_POST,GS_SIGN,GS_RAIL,GS_LAMP,GS_GLASS,GS_BILLBOARD,GS_SHELTER,GS_BUSH,GS_BOOTH,GS_BARREL };
 typedef struct {float x,z,hx,hz,h,dx,dz,vx,vz; unsigned char kind,group,broken;} GSProp;
 typedef struct {float x,z,hx,hz,h,fall; int red,down;} GSRoof;
 typedef struct {float x,z,y; int tick;} GSFx;
+static float gsBaseY(float x,float z){
+#ifdef DA_BSP_ENABLED
+    return daHeight(x,z);
+#else
+    (void)x;(void)z;return 0;
+#endif
+}
 static GSProp gsProps[GS_MAX]; static int gsN;
 static int gsMall;
 static GSRoof gsRoofs[GS_ROOFS]; static GSFx gsFx[GS_FX]; static int gsNext;
@@ -61,10 +68,10 @@ static void gsBurst(float x,float z,float y){
 }
 static void gsBreak(GSProp *p,float vx,float vz){
     p->broken=1;p->vx=vx*0.28f;p->vz=vz*0.28f;
-    if(p->kind==GS_PUMP)gsBurst(p->x,p->z,1.2f);
+    if(p->kind==GS_PUMP)gsBurst(p->x,p->z,gsBaseY(p->x,p->z)+1.2f);
     if(p->kind==GS_POST&&p->group>0&&p->group<=GS_ROOFS){
         GSRoof *r=&gsRoofs[p->group-1];int i;
-        if(!r->down){r->down=1;if(r->red)gsBurst(r->x,r->z,2.8f);
+        if(!r->down){r->down=1;if(r->red)gsBurst(r->x,r->z,gsBaseY(r->x,r->z)+2.8f);
             for(i=0;i<gsN;i++)if(gsProps[i].kind==GS_POST&&gsProps[i].group==p->group){gsProps[i].broken=1;gsProps[i].vx=vx*.12f;gsProps[i].vz=vz*.12f;}
         }
     }
@@ -73,7 +80,7 @@ static void gsCollide(Car *c){
     int i;if(!c->alive)return;
     for(i=0;i<gsN;i++){
         GSProp *p=&gsProps[i];float dx,dz,speed,loss;
-        if(p->broken || c->y>p->h+0.8f)continue;
+        if(p->broken || c->y>gsBaseY(p->x,p->z)+p->h+0.8f || c->y+1.1f<gsBaseY(p->x,p->z))continue;
         dx=c->x-p->x;dz=c->z-p->z;
         if(fabsf(dx)>p->hx+c->cr||fabsf(dz)>p->hz+c->cr)continue;
         speed=c->vx*c->vx+c->vz*c->vz;

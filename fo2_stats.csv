@@ -1,0 +1,21 @@
+car,status,FO2_speed_rating,FO2_accel_rating,FO2_handling,FO2_strength,FO2_weight,FO2_nitro,drive,target_kmh,speed_source,target_0_100_s,time_source,gears,gear_source,host_0_100_s,host_terminal_kmh
+ROAMER,in game,2.1,3.6,8.8,8.5,4.6,1.5,4WD,180,FO2 screenshot,7.45,estimate,3,FO2 screenshot,7.45,179.97
+MALICE,in game,1.6,2.6,7.8,7.8,2.2,1.5,RWD,171,FO2 screenshot,8.02,FO2 screenshot,4,FO2 screenshot,8.017,170.98
+NEVADA,in game,2.0,4.8,7.8,7.8,7.3,2.6,4WD,176,estimate,5.8,estimate,5,legacy 5,5.8,175.98
+INSETTA,in game,5.0,7.8,3.2,8.3,5.5,3.5,FWD,290,FO2 screenshot,3.4,FO2 screenshot,4,FO2 screenshot,3.4,289.97
+BULLET GT,in game,5.7,8.6,1.0,7.3,6.5,4.0,RWD,257,FO2 screenshot,3.93,FO2 screenshot,5,FO2 screenshot,3.933,256.98
+CANYON,in game,4.1,6.6,5.5,7.1,9.3,3.8,4WD,224,estimate,5.2,estimate,5,legacy 5,5.2,223.98
+ROAD KING,in game,5.6,8.6,1.0,4.3,4.8,4.0,RWD,253,FO2 screenshot,4.38,FO2 screenshot,5,FO2 screenshot,4.383,252.97
+SUNRAY,in game,3.8,7.8,3.2,6.1,4.8,3.8,FWD,305,FO2 screenshot,4.64,FO2 screenshot,4,FO2 screenshot,4.633,304.74
+BANGER,in game,3.1,5.0,7.8,8.2,3.0,1.6,RWD,201,FO2 screenshot,5.8,estimate,4,FO2 screenshot,5.8,200.98
+BLASTER XL,in game,2.8,4.8,8.8,8.2,8.2,1.5,4WD,197,FO2 screenshot,6.0,estimate,3,FO2 screenshot,6.017,196.98
+BULLET,in game,3.7,7.3,3.2,7.8,5.9,3.3,RWD,215,estimate,4.8,estimate,5,legacy 5,4.8,214.98
+CHILI,in game,1.7,4.1,7.1,6.9,1.1,1.0,FWD,158,FO2 screenshot,7.2,FO2 screenshot,4,FO2 screenshot,7.2,157.99
+CHILI PEPPER,in game,3.2,6.8,5.5,3.7,1.7,2.4,RWD,205,FO2 screenshot,5.09,FO2 screenshot,5,FO2 screenshot,5.083,204.98
+CTR SPORT,in game,3.5,6.5,4.3,4.1,1.3,3.5,FWD,213,estimate,5.25,estimate,5,legacy 5,5.25,212.98
+INSETTA SPORT,in game,3.2,6.4,5.5,4.6,4.9,2.6,FWD,205,estimate,5.3,estimate,5,legacy 5,5.317,204.98
+LANCEA,in game,2.7,6.0,3.2,6.8,3.7,2.8,RWD,194,estimate,5.55,estimate,5,legacy 5,5.567,193.98
+SPLITTER,in game,4.5,6.8,6.6,8.1,5.1,2.0,FWD,231,FO2 screenshot,5.09,estimate,5,FO2 screenshot,5.083,230.97
+VENOM,in game,4.0,7.4,4.3,8.7,5.5,2.4,RWD,220,FO2 screenshot,4.7,estimate,4,FO2 screenshot,4.7,219.98
+CTR,not implemented,2.2,4.6,6.6,4.8,1.5,2.4,FWD,181,FO2 screenshot,5.93,FO2 screenshot,4,FO2 screenshot,,
+CRUSADER,not implemented,3.1,6.0,6.6,6.7,4.4,2.8,4WD,201,estimate,5.55,estimate,5,legacy 5,,

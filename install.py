@@ -4,7 +4,7 @@ No dependencies beyond Python 3. Backups and exact-pattern checks before any fil
 """
 import argparse, pathlib, re, shutil, sys
 from desert_patch import apply_desert
-from menu_patch import apply_v10
+from menu_patch import apply_v10, apply_fo2
 from gas_patch import apply_gas
 from depth_patch import apply_depth
 P=pathlib.Path(__file__).resolve().parent
@@ -70,6 +70,7 @@ try:
  m=apply_v10(m)
  m=apply_gas(m)
  m,maps=apply_depth(m,read('maps.h'))
+ m=apply_fo2(m)
  outputs={'main.c':m,'maps.h':maps,'drivers.h':d,'audio.h':au}
  if not a.staged:
   for n in ('cars.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','parkinglot.h','parkinglot_render.h','parkinglot_art.h','roof_metal.h','desertdata.h','deserttown.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
@@ -79,5 +80,5 @@ try:
   for n in outputs:
    if (R/n).exists():shutil.copy2(R/n,backup/n)
  for n,v in outputs.items():(R/n).write_text(v,encoding='utf-8')
- print('V15 applied: all-map depth and arena materials.')
+ print('V17 applied: FO2 driving data, all-map depth and arena materials.')
 except (OSError,RuntimeError) as e:print('ERROR:',e,file=sys.stderr);sys.exit(1)

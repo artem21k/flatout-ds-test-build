@@ -1,0 +1,8 @@
+PASS: 18 FO2 technical rows, 21 large and small icon arrays; 4 drivetrain corrections.
+PASS: all 126 numeric menu values unchanged; 36 new icon images; 3 fallback models unchanged.
+PASS: only skin_base_bullet_race modified; all other skin arrays identical; FODS icon and engine header identical.
+PASS: 18 simulated longitudinal targets within 0.018 s and 0.3 km/h, based on a Python port of the existing straight-line equations, not a DS run.
+PASS: 11 patch anchors verified against upstream code plus staged V13 speed-branch rewrite; fixture idempotence and missing-anchor rejection.
+PASS: host UBSan headers, 54 arena end states, 35 spawn positions, 168 breakable objects, 7 roofs, 400 render-command scenarios, 2016 interior scenarios, prior patch fixtures.
+PASS: Python, YAML, Bash syntax and ZIP integrity.
+NOT TESTED: full ARM9 compilation, emulator/physical Nintendo DS gameplay, in-game speed timing.

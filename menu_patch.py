@@ -131,3 +131,44 @@ static void hudMaps(void)''','track selection renderer')
             int rows=setRows();''','touch layout')
     once('if(modeSel==0){ if(left||up) mapSel=(mapSel+2)%3; else mapSel=(mapSel+1)%3; }','if(modeSel==0){ mapSel=v10NextTrack((left||up)?-1:1); }','carousel order')
     return m
+
+
+def apply_fo2(m):
+    """V17: keep the six CarDef menu bars; use a separate FO2 physics table."""
+    marker='/* V17_FO2_PHYSICS */'
+    if marker in m:
+        if not all(s in m for s in ('fo2Spec[c->model]', 'fo2GearTop3', 'g<ng', 'spec->accK')):
+            raise RuntimeError('Incomplete V17 physics patch')
+        return m
+    def once(old,new,label):
+        nonlocal m
+        if m.count(old)!=1: raise RuntimeError(f'V17 {label}: expected one source anchor, got {m.count(old)}')
+        m=m.replace(old,new,1)
+    once('        c->kHit=modelHit[c->model];', '''        c->kHit=modelHit[c->model];
+        /* V17_FO2_PHYSICS */
+        { const Fo2DriveSpec *spec=&fo2Spec[c->model];
+          if(spec->valid){
+              c->kTop=spec->kmh/(SPD_KMH*MAXSPD);
+              c->kAcc=spec->accK;
+              c->kHan=0.80f+0.04f*spec->han;
+              c->kStr=1.35f-0.07f*spec->str;
+              c->mass=0.60f+0.12f*spec->wgt;
+              c->kNit=0.60f+0.08f*spec->nit;
+          }
+        }''','physical ratings')
+    once('if(gmode==GM_RACE){                              /* retain normal race speed calibration */','if(gmode==GM_RACE && !fo2Spec[c->model].valid){ /* legacy caps only for cars without FO2 reference */','legacy speed override')
+    once('static const float gearTop[6]={0.0f,0.17f,0.33f,0.51f,0.72f,1.0f};', '''static const float fo2GearTop3[4]={0.0f,0.33f,0.65f,1.0f};
+static const float fo2GearTop4[5]={0.0f,0.23f,0.45f,0.70f,1.0f};
+static const float gearTop[6]={0.0f,0.17f,0.33f,0.51f,0.72f,1.0f};''','gear tables')
+    once('    float power=0.55f+0.45f*(c->hp*0.01f);','''    const Fo2DriveSpec *spec=&fo2Spec[c->model];
+    const int ng=spec->valid?spec->gears:5;
+    const float *gtop=ng==3?fo2GearTop3:(ng==4?fo2GearTop4:gearTop);
+    float power=0.55f+0.45f*(c->hp*0.01f);''','select drivetrain ratios')
+    once('dragK=0.27f*acc/fmaxf(c->vtop*c->topK,30.0f);','dragK=spec->valid?0.276f*acc/fmaxf(maxsp,10.0f):0.27f*acc/fmaxf(c->vtop*c->topK,30.0f);','terminal speed calibration')
+    once('        int g=c->gear;','        int g=c->gear; if(g<1) g=1; if(g>ng) g=ng;','gear bounds')
+    once('while(gt<5 && f>gearTop[gt]*0.985f)','while(gt<ng && f>gtop[gt]*0.985f)','gear catchup')
+    once('if(g<5 && f>gearTop[g]*0.985f && thr>0.0f)','if(g<ng && f>gtop[g]*0.985f && thr>0.0f)','upshift')
+    once('else if(g>1 && f<gearTop[g-1]*0.80f)','else if(g>1 && f<gtop[g-1]*0.80f)','downshift')
+    once('tr=clampf(f/gearTop[g],0.0f,1.08f);','tr=clampf(f/gtop[g],0.0f,1.08f);','rpm range')
+    once('dt=DT/(float)nsub; slock=steerLock(fabsf(c->spd));','dt=DT/(float)nsub; slock=steerLock(fabsf(c->spd));\n    if(spec->valid) slock*=c->kHan;','handling rating')
+    return m

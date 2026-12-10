@@ -36,7 +36,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare and validate game sources (V24 map performance fix)
+      - name: Prepare and validate game sources (V26 Water Canal shops and side passage)
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/flatout-src"

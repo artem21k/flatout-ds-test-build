@@ -94,5 +94,5 @@ try:
   for n in outputs:
    if (R/n).exists():shutil.copy2(R/n,backup/n)
  for n,v in outputs.items():(R/n).write_text(v,encoding='utf-8')
- print('V24 applied: Derby spatial collision, complete arena shells, and batched Water Canal.')
+ print('V25 applied: cached Derby floor, aligned construction supports, and batched city meshes.')
 except (OSError,RuntimeError) as e:print('ERROR:',e,file=sys.stderr);sys.exit(1)

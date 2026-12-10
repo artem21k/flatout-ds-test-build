@@ -120,7 +120,7 @@ static void gsCollide(Car *c){
     for(i=0;i<gsN;i++)gsCollideOne(c,&gsProps[i]);
 }
 static void gsUpdate(void){
-    int i;for(i=0;i<gsN;i++)if(gsProps[i].broken){GSProp *p=&gsProps[i];p->dx=clampf(p->dx+p->vx*DT,-4,4);p->dz=clampf(p->dz+p->vz*DT,-4,4);p->vx*=0.88f;p->vz*=0.88f;}
+    int i;for(i=0;i<gsN;i++)if(gsProps[i].broken){GSProp *p=&gsProps[i];if(fabsf(p->vx)+fabsf(p->vz)<.015f){p->vx=p->vz=0;continue;}p->dx=clampf(p->dx+p->vx*DT,-4,4);p->dz=clampf(p->dz+p->vz*DT,-4,4);p->vx*=0.88f;p->vz*=0.88f;}
     for(i=0;i<GS_ROOFS;i++)if(gsRoofs[i].down)gsRoofs[i].fall=clampf(gsRoofs[i].fall+DT*1.7f,0,1);
     for(i=0;i<GS_FX;i++)if(gsFx[i].tick>0)gsFx[i].tick--;
 }

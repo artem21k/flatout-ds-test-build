@@ -21,25 +21,23 @@ static void daVert(int m,int u,int v,int x,int y,int z){
     if(daTexOn)tv((m&3)*256+8+u*240,(m>>2)*256+8+v*240,x*16,y*16,z*16);
     else tv(8,8,x*16,y*16,z*16);
 }
-static int daGroundPatch(int i,int j,int step,int range){
-    int x0=-da->hx+2*da->hx*i/DA_GRID,x1=-da->hx+2*da->hx*(i+step)/DA_GRID;
-    int z0=-da->hz+2*da->hz*j/DA_GRID,z1=-da->hz+2*da->hz*(j+step)/DA_GRID;
-    int x=(x0+x1)/16,z=(z0+z1)/16,h=j*(DA_GRID+1)+i;
-    int y0=da->height[h],y1=da->height[h+step],y2=da->height[h+step*(DA_GRID+2)],y3=da->height[h+step*(DA_GRID+1)];
-    int m=da->mat[j*DA_GRID+i];
-    /* The complete floor stays visible; no range-dependent missing cells. */
-    (void)x;(void)z;(void)range;
-    daColor(m,255);
-    if(y0+y2==y1+y3){daVert(m,0,0,x0,y0,z0);daVert(m,1,0,x1,y1,z0);daVert(m,1,1,x1,y2,z1);daVert(m,0,1,x0,y3,z1);return 1;}
-    daVert(m,0,0,x0,y0,z0);daVert(m,1,0,x1,y1,z0);daVert(m,1,1,x1,y2,z1);daVert(m,1,1,x1,y2,z1);
-    daVert(m,0,0,x0,y0,z0);daVert(m,1,1,x1,y2,z1);daVert(m,0,1,x0,y3,z1);daVert(m,0,1,x0,y3,z1);return 2;
+static void daDrawFloor(void){
+    int i;
+    for(i=0;i<daFloorN;i++){
+        const DAFloor *q=&daFloor[i];int x0=q->x0,x1=q->x1,z0=q->z0,z1=q->z1,m=q->mat;
+        int y0=q->y[0],y1=q->y[1],y2=q->y[2],y3=q->y[3];
+        daColor(m,255);
+        daVert(m,0,0,x0,y0,z0);daVert(m,1,0,x1,y1,z0);daVert(m,1,1,x1,y2,z1);
+        if(y0+y2==y1+y3)daVert(m,0,1,x0,y3,z1);
+        else {daVert(m,1,1,x1,y2,z1);daVert(m,0,0,x0,y0,z0);daVert(m,1,1,x1,y2,z1);daVert(m,0,1,x0,y3,z1);daVert(m,0,1,x0,y3,z1);}
+    }
 }
-static int daCanMerge(int i,int j){
-    int a,b,h=da->height[j*(DA_GRID+1)+i],m=da->mat[j*DA_GRID+i];
-    /* Exact flat/same-material 2x2 patch only; shared edge has no crack. */
-    for(b=0;b<3;b++)for(a=0;a<3;a++)if(da->height[(j+b)*(DA_GRID+1)+i+a]!=h)return 0;
-    for(b=0;b<2;b++)for(a=0;a<2;a++)if(da->mat[(j+b)*DA_GRID+i+a]!=m)return 0;
-    return 1;
+/* Conservative per-face frustum rejection, includes entire face extent. */
+static int daFaceVisible(const DATri *t){
+    int k,x0=t->p[0],x1=x0,z0=t->p[2],z1=z0,x,z,m;
+    for(k=1;k<4;k++){x=t->p[k*3];z=t->p[k*3+2];if(x<x0)x0=x;if(x>x1)x1=x;if(z<z0)z0=z;if(z>z1)z1=z;}
+    x=(x0+x1)/16;z=(z0+z1)/16;m=(x1-x0+z1-z0)/16+4;
+    return inView(x,z,m);
 }
 /* Lightweight arena props. One matrix/batch, camera-facing LOD at distance.
  * All nearby collision objects remain visible; structural supports are never budget-cut. */
@@ -64,10 +62,10 @@ static void daDrawPropsBatch(void){
     int i;static const unsigned char mat[]={11,1,8,7,10,8,11,8,8,4,14,8,2,12,7};
     useTex(daTexOn?TX_ROAD_DIRT:TX_WHITE);glPushMatrix();mtxS(inttof32(32),inttof32(32),inttof32(32));glBegin(QUADS_MODE);
     for(i=0;i<gsN;i++){
-        const GSProp *p=&gsProps[i];int x=(int)((p->x+p->dx)*8),z=(int)((p->z+p->dz)*8),dx=iabs(x/8-camXi),dz=iabs(z/8-camZi),near=dx<=24&&dz<=24;
+        const GSProp *p=&gsProps[i];const DAProp *src=&da->prop[i];int x=p->broken?(int)((p->x+p->dx)*8):src->x,z=p->broken?(int)((p->z+p->dz)*8):src->z,dx=iabs(x/8-camXi),dz=iabs(z/8-camZi),near=dx<=14&&dz<=14;
         int structural=p->kind==GS_POST&&p->group>0&&p->group<=GS_ROOFS&&!p->broken;
-        int y,h=(int)(p->h*8),hx=(int)(p->hx*8),hz=(int)(p->hz*8),m=p->kind<sizeof mat?mat[p->kind]:5;
-        if(!structural&&(dx>72||dz>72||!inView(x/8,z/8,5)))continue;
+        int y,h=src->h,hx=src->hx,hz=src->hz,m=p->kind<sizeof mat?mat[p->kind]:5;
+        if(!structural&&(dx>60||dz>60||!inView(x/8,z/8,5)))continue;
         if(structural){const GSRoof *r=&gsRoofs[p->group-1];if(!gsVisible(r->x,r->z,r->hx+r->hz))continue;near=1;}
         y=(int)(p->baseY*8);
         if(p->broken){if(!near)continue;y=(int)(gsBaseY(x*.125f,z*.125f)*8);h=2;hx=hx>1?hx:1;hz=hz>1?hz:1;}
@@ -79,17 +77,15 @@ static void daDrawPropsBatch(void){
     glEnd();glPopMatrix(1);
 }
 static void daDrawArena(void){
-    int i,j,k,a,b,budget,ground=0,range=perfLevel>=2?58:78;
+    int i,k;
     if(!da)return;
     useTex(daTexOn?TX_ROAD_DIRT:TX_WHITE);
     glPushMatrix();mtxS(inttof32(32),inttof32(32),inttof32(32));glBegin(QUADS_MODE);
-    for(j=0;j<DA_GRID;j+=2)for(i=0;i<DA_GRID;i+=2){
-        if(daCanMerge(i,j))ground+=daGroundPatch(i,j,2,range+8);
-        else for(b=0;b<2;b++)for(a=0;a<2;a++)ground+=daGroundPatch(i+a,j+b,1,range);
-    }
+    daDrawFloor();
     /* Whole static shells are bounded at generation time. No partial-building budget. */
     for(i=0;i<da->nt;i++){
         const DATri *t=&da->tri[i];
+        if(!daFaceVisible(t))continue;
         daColor(t->mat,218);
         for(k=0;k<4;k++)daVert(t->mat,(k==1||k==2),(k>=2),t->p[k*3],t->p[k*3+1],t->p[k*3+2]);
     }

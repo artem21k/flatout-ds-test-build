@@ -31,6 +31,7 @@ static const char *mapName[10] = {''')
         m,n=re.subn(pat,lambda q:q[1]+'[10]'+q[2]+q[3].rstrip()+','+extra+' };',m)
         if n!=1:raise RuntimeError('V22 theme '+name)
     once('static void wcBuild(void);','''static float daHeight(float x,float z);
+static int daFlat;
 static float daHalfX(void);
 static float daHalfZ(void);
 static int daRound(void);
@@ -41,7 +42,7 @@ static void wcBuild(void);''')
     once('if(mapId==3)rest+=dtGroundNear(q->x,q->z);','if(gmode==GM_DERBY)rest+=daHeight(q->x,q->z);else if(mapId==3)rest+=dtGroundNear(q->x,q->z);')
     once('spawnDebris(0,px,(float)y*K+c->sy+0.2f+(mapId==3?c->y:0.0f),','spawnDebris(0,px,(float)y*K+c->sy+0.2f+((mapId==3||gmode==GM_DERBY)?c->y:0.0f),')
     once('spawnDebris(1,px,(float)A->rad*K+(mapId==3?c->y:0.0f),','spawnDebris(1,px,(float)A->rad*K+((mapId==3||gmode==GM_DERBY)?c->y:0.0f),')
-    once('    aG=(vyG-c->vyL)/DT;' , '''    if(gmode==GM_DERBY){
+    once('    aG=(vyG-c->vyL)/DT;' , '''    if(gmode==GM_DERBY && !daFlat){
         pitchG=(daHeight(c->x+c->sn,c->z-c->cs)-daHeight(c->x-c->sn,c->z+c->cs))*.5f;
         rollG=(daHeight(c->x+c->cs,c->z+c->sn)-daHeight(c->x-c->cs,c->z-c->sn))*.5f;
     }

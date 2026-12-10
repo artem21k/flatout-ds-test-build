@@ -8,6 +8,30 @@ static int daRound(void){return da&&da->round;}
 /* Cache the cell boundaries and reciprocal sizes once, not per contact query. */
 static short daGX[DA_GRID+1],daGZ[DA_GRID+1];
 static float daIX[DA_GRID],daIZ[DA_GRID],daSX,daSZ;
+/* V25: build one floor mesh per selected arena. No per-frame grid scans or divisions. */
+typedef struct {short x0,z0,x1,z1; signed char y[4]; unsigned char mat;} DAFloor;
+static DAFloor daFloor[DA_GRID*DA_GRID];
+static unsigned short daFloorN;
+static int daFlatCell(int i,int j,int h,int m){
+    int k=j*(DA_GRID+1)+i;
+    return da->mat[j*DA_GRID+i]==m && da->height[k]==h && da->height[k+1]==h && da->height[k+DA_GRID+1]==h && da->height[k+DA_GRID+2]==h;
+}
+static void daFloorBuild(void){
+    unsigned char used[DA_GRID][DA_GRID]={{0}};int i,j,x,z,w,d,h,m,k;
+    daFloorN=0;
+    for(j=0;j<DA_GRID;j++)for(i=0;i<DA_GRID;i++){
+        DAFloor *q;if(used[j][i])continue;
+        k=j*(DA_GRID+1)+i;h=da->height[k];m=da->mat[j*DA_GRID+i];w=d=1;
+        if(daFlatCell(i,j,h,m)){
+            while(w<4&&i+w<DA_GRID&&!used[j][i+w]&&daFlatCell(i+w,j,h,m))w++;
+            while(d<4&&j+d<DA_GRID){for(x=i;x<i+w;x++)if(used[j+d][x]||!daFlatCell(x,j+d,h,m))break;if(x<i+w)break;d++;}
+        }
+        for(z=j;z<j+d;z++)for(x=i;x<i+w;x++)used[z][x]=1;
+        q=&daFloor[daFloorN++];q->x0=daGX[i];q->x1=daGX[i+w];q->z0=daGZ[j];q->z1=daGZ[j+d];q->mat=m;
+        q->y[0]=da->height[k];q->y[1]=da->height[k+w];q->y[2]=da->height[(j+d)*(DA_GRID+1)+i+w];q->y[3]=da->height[(j+d)*(DA_GRID+1)+i];
+    }
+}
+static int daFlat;
 static void daGridInit(void){
     int i;daSX=DA_GRID/(2.0f*da->hx);daSZ=DA_GRID/(2.0f*da->hz);
     for(i=0;i<=DA_GRID;i++){daGX[i]=-da->hx+2*da->hx*i/DA_GRID;daGZ[i]=-da->hz+2*da->hz*i/DA_GRID;}
@@ -15,7 +39,7 @@ static void daGridInit(void){
 }
 static float daHeight(float x,float z){
     int i,j,k;float u,v,h0,h1,h2,h3;
-    if(!da)return 0;
+    if(!da||daFlat)return 0;
     x*=8.0f;z*=8.0f;
     i=(int)clampf((x+da->hx)*daSX,0,DA_GRID-1);j=(int)clampf((z+da->hz)*daSZ,0,DA_GRID-1);
     if(i>0&&x<daGX[i])--i;else if(i<DA_GRID-1&&x>daGX[i+1])++i;
@@ -31,7 +55,7 @@ static int daNearEdge(float x,float z,float margin){
 static void daBuild(int map){
     int i,slot=map<2?map:map-4;
     if(slot<0||slot>=DA_COUNT)slot=0;
-    da=&daData[slot];daGridInit();gsMall=slot==1;arenaH=fmaxf(daHalfX(),daHalfZ());nobs=0;gsN=gsNext=0;
+    da=&daData[slot];daGridInit();daFlat=(slot==0||slot==1||slot==5);daFloorBuild();gsMall=slot==1;arenaH=fmaxf(daHalfX(),daHalfZ());nobs=0;gsN=gsNext=0;
     memset(gsProps,0,sizeof gsProps);memset(gsRoofs,0,sizeof gsRoofs);memset(gsFx,0,sizeof gsFx);
     for(i=0;i<da->nr&&i<GS_ROOFS;i++){
         const DARoof *r=&da->roof[i];gsRoofs[i]=(GSRoof){r->x*.125f,r->z*.125f,r->hx*.125f,r->hz*.125f,r->h*.125f,0,r->red,0};

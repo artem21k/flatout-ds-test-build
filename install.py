@@ -79,6 +79,9 @@ try:
  m,d,au=apply_v19(m,d,au)
  m=apply_watercanal(m)
  m=apply_derby_bsp(m)
+ # V26: room and branch are drivable without changing lap progress.
+ m=once(m,'static float wcSurface(int i,float x,float z);','static float wcSurface(int i,float x,float z);\nstatic float wcDriveDistance2(int i,float x,float z,float original);','V26 drive-area prototype')
+ m=once(m,'c->nearD=bd;','c->nearD=bd;\n    if(mapId==WC_MAP)c->nearD=wcDriveDistance2(best,c->x,c->z,bd);','V26 branch and room grip')
  # V23 HUD and DS-specific renderer load shedding (race map IDs unchanged).
  m=once(m,'"WATER CANAL 1"','"WATER CANAL"','Water Canal name')
  m=once(m,'else siprintf(b,"%s  %s",TESTRUN?"TEST":"RALLY",mapName[mapId]);','else siprintf(b,"%s",mapName[mapId]);','race HUD map name only')
@@ -94,5 +97,5 @@ try:
   for n in outputs:
    if (R/n).exists():shutil.copy2(R/n,backup/n)
  for n,v in outputs.items():(R/n).write_text(v,encoding='utf-8')
- print('V25 applied: cached Derby floor, aligned construction supports, and batched city meshes.')
+ print('V26 applied: drivable Water Canal side passage and destructible shop interiors.')
 except (OSError,RuntimeError) as e:print('ERROR:',e,file=sys.stderr);sys.exit(1)

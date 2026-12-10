@@ -26,6 +26,9 @@ static void daDrawFloor(void){
     for(i=0;i<daFloorN;i++){
         const DAFloor *q=&daFloor[i];int x0=q->x0,x1=q->x1,z0=q->z0,z1=q->z1,m=q->mat;
         int y0=q->y[0],y1=q->y[1],y2=q->y[2],y3=q->y[3];
+        int cx=(x0+x1)/16,cz=(z0+z1)/16,marg=(x1-x0+z1-z0)/16+6;
+        int range=perfLevel>=2?60:84;
+        if(iabs(cx-camXi)>range+marg||iabs(cz-camZi)>range+marg||!inView(cx,cz,marg))continue;
         daColor(m,255);
         daVert(m,0,0,x0,y0,z0);daVert(m,1,0,x1,y1,z0);daVert(m,1,1,x1,y2,z1);
         if(y0+y2==y1+y3)daVert(m,0,1,x0,y3,z1);
@@ -37,7 +40,7 @@ static int daFaceVisible(const DATri *t){
     int k,x0=t->p[0],x1=x0,z0=t->p[2],z1=z0,x,z,m;
     for(k=1;k<4;k++){x=t->p[k*3];z=t->p[k*3+2];if(x<x0)x0=x;if(x>x1)x1=x;if(z<z0)z0=z;if(z>z1)z1=z;}
     x=(x0+x1)/16;z=(z0+z1)/16;m=(x1-x0+z1-z0)/16+4;
-    return inView(x,z,m);
+    return iabs(x-camXi)<=80+m&&iabs(z-camZi)<=80+m&&inView(x,z,m);
 }
 /* Lightweight arena props. One matrix/batch, camera-facing LOD at distance.
  * All nearby collision objects remain visible; structural supports are never budget-cut. */
@@ -65,7 +68,7 @@ static void daDrawPropsBatch(void){
         const GSProp *p=&gsProps[i];const DAProp *src=&da->prop[i];int x=p->broken?(int)((p->x+p->dx)*8):src->x,z=p->broken?(int)((p->z+p->dz)*8):src->z,dx=iabs(x/8-camXi),dz=iabs(z/8-camZi),near=dx<=14&&dz<=14;
         int structural=p->kind==GS_POST&&p->group>0&&p->group<=GS_ROOFS&&!p->broken;
         int y,h=src->h,hx=src->hx,hz=src->hz,m=p->kind<sizeof mat?mat[p->kind]:5;
-        if(!structural&&(dx>60||dz>60||!inView(x/8,z/8,5)))continue;
+        if(!structural&&(dx>(perfLevel>=2?42:60)||dz>(perfLevel>=2?42:60)||!inView(x/8,z/8,5)))continue;
         if(structural){const GSRoof *r=&gsRoofs[p->group-1];if(!gsVisible(r->x,r->z,r->hx+r->hz))continue;near=1;}
         y=(int)(p->baseY*8);
         if(p->broken){if(!near)continue;y=(int)(gsBaseY(x*.125f,z*.125f)*8);h=2;hx=hx>1?hx:1;hz=hz>1?hz:1;}
@@ -76,12 +79,34 @@ static void daDrawPropsBatch(void){
     }
     glEnd();glPopMatrix(1);
 }
+/* V27: actual perimeter fencing; fixed edge collision remains daBoundary(). */
+static void daFenceSegment(int x0,int z0,int x1,int z1){
+    int y0,y1;
+    int x=(x0+x1)/16,z=(z0+z1)/16,m=(iabs(x1-x0)+iabs(z1-z0))/16+4;
+    if(iabs(x-camXi)>64+m||iabs(z-camZi)>64+m||!inView(x,z,m))return;
+    y0=(int)(daHeight(x0*.125f,z0*.125f)*8);y1=(int)(daHeight(x1*.125f,z1*.125f)*8);
+    daColor(8,225);
+    daPropQuad(8,x0,y0+3,z0,x1,y1+3,z1,x1,y1+5,z1,x0,y0+5,z0);
+    daPropQuad(8,x0,y0+13,z0,x1,y1+13,z1,x1,y1+15,z1,x0,y0+15,z0);
+    daPropQuad(8,x0,y0,z0,x0+(x1-x0)/24,y0,z0+(z1-z0)/24,x0+(x1-x0)/24,y0+17,z0+(z1-z0)/24,x0,y0+17,z0);
+}
+static void daDrawFence(void){
+    int i;static const short cx[17]={256,237,181,98,0,-98,-181,-237,-256,-237,-181,-98,0,98,181,237,256};
+    static const short cz[17]={0,98,181,237,256,237,181,98,0,-98,-181,-237,-256,-237,-181,-98,0};
+    if(daRound())for(i=0;i<16;i++)daFenceSegment(da->hx*cx[i]/256,da->hz*cz[i]/256,da->hx*cx[i+1]/256,da->hz*cz[i+1]/256);
+    else for(i=0;i<6;i++){
+        int x0=-da->hx+2*da->hx*i/6,x1=-da->hx+2*da->hx*(i+1)/6,z0=-da->hz+2*da->hz*i/6,z1=-da->hz+2*da->hz*(i+1)/6;
+        daFenceSegment(x0,-da->hz,x1,-da->hz);daFenceSegment(x0,da->hz,x1,da->hz);
+        daFenceSegment(-da->hx,z0,-da->hx,z1);daFenceSegment(da->hx,z0,da->hx,z1);
+    }
+}
 static void daDrawArena(void){
     int i,k;
     if(!da)return;
     useTex(daTexOn?TX_ROAD_DIRT:TX_WHITE);
     glPushMatrix();mtxS(inttof32(32),inttof32(32),inttof32(32));glBegin(QUADS_MODE);
     daDrawFloor();
+    daDrawFence();
     /* Whole static shells are bounded at generation time. No partial-building budget. */
     for(i=0;i<da->nt;i++){
         const DATri *t=&da->tri[i];

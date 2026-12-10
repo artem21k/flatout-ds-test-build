@@ -55,7 +55,7 @@ static int daNearEdge(float x,float z,float margin){
 static void daBuild(int map){
     int i,slot=map<2?map:map-4;
     if(slot<0||slot>=DA_COUNT)slot=0;
-    da=&daData[slot];daGridInit();daFlat=(slot==0||slot==1||slot==5);daFloorBuild();gsMall=slot==1;arenaH=fmaxf(daHalfX(),daHalfZ());nobs=0;gsN=gsNext=0;
+    da=&daData[slot];daGridInit();daFlat=(slot==0||slot==1);daFloorBuild();gsMall=slot==1;arenaH=fmaxf(daHalfX(),daHalfZ());nobs=0;gsN=gsNext=0;
     memset(gsProps,0,sizeof gsProps);memset(gsRoofs,0,sizeof gsRoofs);memset(gsFx,0,sizeof gsFx);
     for(i=0;i<da->nr&&i<GS_ROOFS;i++){
         const DARoof *r=&da->roof[i];gsRoofs[i]=(GSRoof){r->x*.125f,r->z*.125f,r->hx*.125f,r->hz*.125f,r->h*.125f,0,r->red,0};

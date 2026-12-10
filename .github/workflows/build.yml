@@ -36,7 +36,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare and validate game sources (V26 Water Canal shops and side passage)
+      - name: Prepare and validate game sources (V27 verified source staging)
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/flatout-src"
@@ -149,7 +149,10 @@ jobs:
           main = re.sub(r'\bfp\[', 'fprops[', main)
           maps = re.sub(r'\bfp\[', 'fprops[', read('maps.h'))
           audio = re.sub(r'\bunsigned char engHi\[', 'u16 engHi[', audio)
-          main = main.replace('BUILD 8', 'RUN '+os.environ.get('GITHUB_RUN_NUMBER','0'))
+          main = main.replace('V27 BUILD', 'V27 R'+os.environ.get('GITHUB_RUN_NUMBER','0'))
+          require(r'\bwcTunnelDraw\(', read('watercanal.h'), 'V27 tunnel render')
+          require(r'\bdaDrawFence\(', read('derby_bsp_render.h'), 'V27 perimeter fence')
+          require(r'\bv27FrameTicks\b', main, 'V27 FPS counter')
           write('main.c', main)
           write('maps.h', maps)
           write('audio.h', audio)
@@ -157,7 +160,7 @@ jobs:
           subprocess.run([sys.executable, str(root/'memory_pack.py'), str(dst)], check=True)
           print('V21.1 lossless asset packing completed in staging.')
           PY
-          sha256sum "$GAME_SRC"/{main.c,cars.h,skins.h,carimgs.h,drivers.h,audio.h,carinterior.h,desertdata.h,deserttown.h}
+          sha256sum "$GAME_SRC"/{main.c,cars.h,skins.h,carimgs.h,drivers.h,audio.h,carinterior.h,desertdata.h,deserttown.h,watercanal.h,watercanal_data.h,derby_bsp.h,derby_bsp_data.h,derby_bsp_render.h}
 
       - name: Prepare devkitPro ARM9 project
         run: |
@@ -241,6 +244,6 @@ jobs:
       - name: Upload NDS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Flatout-DS
+          name: Flatout-DS-V27
           path: proj/Flatout-DS.nds
           if-no-files-found: error

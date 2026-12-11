@@ -36,7 +36,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare and validate game sources (V27 verified source staging)
+      - name: Prepare and validate game sources (V28 verified source staging)
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/flatout-src"
@@ -149,10 +149,10 @@ jobs:
           main = re.sub(r'\bfp\[', 'fprops[', main)
           maps = re.sub(r'\bfp\[', 'fprops[', read('maps.h'))
           audio = re.sub(r'\bunsigned char engHi\[', 'u16 engHi[', audio)
-          main = main.replace('V27 BUILD', 'V27 R'+os.environ.get('GITHUB_RUN_NUMBER','0'))
-          require(r'\bwcTunnelDraw\(', read('watercanal.h'), 'V27 tunnel render')
-          require(r'\bdaDrawFence\(', read('derby_bsp_render.h'), 'V27 perimeter fence')
-          require(r'\bv27FrameTicks\b', main, 'V27 FPS counter')
+          main = main.replace('V28 BUILD', 'V28 R'+os.environ.get('GITHUB_RUN_NUMBER','0'))
+          require(r'\bwcTunnelDraw\(', read('watercanal.h'), 'V28 tunnel render')
+          require(r'\bdaDrawFence\(', read('derby_bsp_render.h'), 'V28 perimeter fence')
+          require(r'\bv27FrameTicks\b', main, 'V28 FPS counter')
           write('main.c', main)
           write('maps.h', maps)
           write('audio.h', audio)
@@ -244,6 +244,6 @@ jobs:
       - name: Upload NDS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Flatout-DS-V27
+          name: Flatout-DS-V28
           path: proj/Flatout-DS.nds
           if-no-files-found: error

@@ -4,8 +4,7 @@
 #include "watercanal_art.h"
 static unsigned char wcBroken[WC_PROPS];
 static int wcTexOn;
-static unsigned char wcGateBroken[2];
-static unsigned char wcShopBroken[WC_SHOPS]; /* 2 glass panels + 2 interior props */
+static unsigned char wcNativeBroken[sizeof(wcNativePane)/sizeof(wcNativePane[0])];
 static float wcInvSeg[WC_N],wcInvLen[WC_N];
 static short wcV[WC_N][7][3]; /* world coordinates in 1/32 m */
 static float wcPropRadius(int k){return k==5?1.0f:k==7?1.1f:k==4||k==6?.35f:.55f;}
@@ -23,7 +22,7 @@ static void wcTexture(int active){
     vramRestorePrimaryBanks(old);curTex=-1;wcTexOn=active;
 }
 static void wcBuild(void){
-    int i,k;memset(wcBroken,0,sizeof wcBroken);memset(wcShopBroken,0,sizeof wcShopBroken);memset(wcGateBroken,0,sizeof wcGateBroken);
+    int i,k;memset(wcBroken,0,sizeof wcBroken);memset(wcNativeBroken,0,sizeof wcNativeBroken);
     for(i=0;i<WC_N;i++){wcInvSeg[i]=1.0f/fmaxf(seg2[i],.01f);wcInvLen[i]=sqrtf(wcInvSeg[i]);}
     for(i=0;i<WC_N;i++)for(k=0;k<7;k++){
         wcV[i][k][0]=(short)lroundf((roadX[i]+nrmX[i]*wcOff[i][k])*32.0f);
@@ -31,24 +30,21 @@ static void wcBuild(void){
         wcV[i][k][2]=(short)lroundf((roadZ[i]+nrmZ[i]*wcOff[i][k])*32.0f);
     }
 }
-/* Keep the original progress index: only the off-road/grip distance is adjusted. */
-static float wcDriveDistance2(int i,float x,float z,float original){
-    if(i>=300&&i<=345){unsigned q;for(q=0;q<WC_SHOPS;q++){
-        const WCShop *s=&wcShops[q];float u=(x-s->x)*s->dir;
-        if(u>=-1.1f&&u<=s->depth&&fabsf(z-s->z)<=s->half)return 0.0f;
-    }}
-    if(wcBranch[i]>0.1f){
-        float lat=(x-roadX[i])*nrmX[i]+(z-roadZ[i])*nrmZ[i];
-        if(lat>=0&&lat<=wcOff[i][4])return 0.0f;
-    }
-    return original;
+/* Source footprint triangles, tested only near the two bypasses and shopping quarter. */
+static int wcNativeAt(int i,float x,float z,float *h){
+    unsigned n;if(!((i>=75&&i<=110)||(i>=275&&i<=342)||(i>=345&&i<=385)))return 0;
+    for(n=0;n<sizeof(wcNativeFloor)/sizeof(wcNativeFloor[0]);n++){
+        const WCNativeFloor *f=&wcNativeFloor[n];float ax=f->x[1]-f->x[0],az=f->z[1]-f->z[0],bx=f->x[2]-f->x[0],bz=f->z[2]-f->z[0];
+        float dx=x-f->x[0],dz=z-f->z[0],det=ax*bz-az*bx,u,v;
+        if(fabsf(dx)>45||fabsf(dz)>45||fabsf(det)<.001f)continue;
+        u=(dx*bz-dz*bx)/det;v=(ax*dz-az*dx)/det;
+        if(u>=-.001f&&v>=-.001f&&u+v<=1.001f){*h=f->y[0]+u*(f->y[1]-f->y[0])+v*(f->y[2]-f->y[0]);return 1;}
+    }return 0;
 }
+static float wcDriveDistance2(int i,float x,float z,float original){float h;return wcNativeAt(i,x,z,&h)?0:original;}
 static float wcSurface(int i,float x,float z){
-    int d,k,best=i,j;float t=0,bd=1e20f,lat,ox,oz,nx,nz;
-    if(i>=300&&i<=345){unsigned q;for(q=0;q<WC_SHOPS;q++){
-        const WCShop *s=&wcShops[q];float u=(x-s->x)*s->dir;
-        if(u>=-1.1f&&u<=s->depth&&fabsf(z-s->z)<=s->half)return s->y;
-    }}
+    int d,k,best=i,j;float t=0,bd=1e20f,lat,ox,oz,nx,nz,h;
+    if((x-roadX[i])*(x-roadX[i])+(z-roadZ[i])*(z-roadZ[i])>4&&wcNativeAt(i,x,z,&h))return h;
     /* Nearest projection rather than nearest station, so banks are continuous. */
     for(d=-1;d<=1;d++){
         int a=(i+WC_N+d)%WC_N,b=(a+1)%WC_N;
@@ -100,32 +96,30 @@ static void wcDrawStrip(int i,int j,int k,int cx,int cy,int cz,int v0,int v1){
     wcVertex(i,k,cx,cy,cz,u0,v0);wcVertex(i,k+1,cx,cy,cz,u1,v0);
     wcVertex(j,k+1,cx,cy,cz,u2,v1);wcVertex(j,k,cx,cy,cz,u3,v1);
 }
-/* V27: side tunnel is a contiguous set of roof faces, with visible side walls and breakable gate. */
+/* Draw explicit low-poly source-based room and bypass surfaces, in existing batches. */
+static int wcNativeVisible(float x,float z){return fabsf(x-camXi)<60&&fabsf(z-camZi)<60&&inView((int)x,(int)z,20);}
+static void wcNativeWallDraw(const WCNativeWall *w){
+    int a=(int)(w->x0*64),b=(int)(w->z0*64),c=(int)(w->x1*64),d=(int)(w->z1*64),y=(int)(w->y*64),t=(int)(w->t*64);
+    tv(0,1024,a,y,b);tv(1024,1024,c,y,d);tv(1024,0,c,t,d);tv(0,0,a,t,b);
+}
 static void wcTunnelDraw(int pass){
-    static const int start[2]={85,359},end[2]={97,374};
-    int g,i;
-    for(g=0;g<2;g++){
-        int mid=(start[g]+end[g])/2;
-        if(iabs((int)roadX[mid]-camXi)>64||iabs((int)roadZ[mid]-camZi)>64||!inView((int)roadX[mid],(int)roadZ[mid],32))continue;
-        for(i=start[g];i<end[g];i+=2){
-            int j=i+2; if(j>end[g])j=end[g];
-            int x0=(int)((roadX[i]+nrmX[i]*(wcBranch[i]-3.0f))*64),z0=(int)((roadZ[i]+nrmZ[i]*(wcBranch[i]-3.0f))*64);
-            int x1=(int)((roadX[i]+nrmX[i]*(wcBranch[i]+3.0f))*64),z1=(int)((roadZ[i]+nrmZ[i]*(wcBranch[i]+3.0f))*64);
-            int x2=(int)((roadX[j]+nrmX[j]*(wcBranch[j]+3.0f))*64),z2=(int)((roadZ[j]+nrmZ[j]*(wcBranch[j]+3.0f))*64);
-            int x3=(int)((roadX[j]+nrmX[j]*(wcBranch[j]-3.0f))*64),z3=(int)((roadZ[j]+nrmZ[j]*(wcBranch[j]-3.0f))*64);
-            int y0=(int)(roadH[i]*64),y1=(int)(roadH[j]*64),a=y0+224,b=y1+224;
-            if(wcBranch[i]<4||wcBranch[j]<4)continue;
-            if(pass==0){
-                glColor3b(145,142,136);tv(0,0,x0,a,z0);tv(1024,0,x1,a,z1);tv(1024,1024,x2,b,z2);tv(0,1024,x3,b,z3);
-                glColor3b(126,122,116);tv(0,1024,x1,y0,z1);tv(1024,1024,x2,y1,z2);tv(1024,0,x2,b,z2);tv(0,0,x1,a,z1);
-            }else if(i==start[g]&&!wcGateBroken[g]){
-                int k;glColor3b(90,96,98);
-                /* thin vertical bars rather than an opaque wall */
-                for(k=0;k<7;k++){
-                    int x=x0+(x1-x0)*k/7,z=z0+(z1-z0)*k/7,xx=x+(x1-x0)/55,zz=z+(z1-z0)/55;
-                    tv(0,0,x,y0,z);tv(64,0,xx,y0,zz);tv(64,64,xx,a,zz);tv(0,64,x,a,z);
-                }
-            }
+    unsigned i;int k;
+    if(pass==0){
+        for(i=0;i<sizeof(wcNativeFloor)/sizeof(wcNativeFloor[0]);i++){
+            const WCNativeFloor *f=&wcNativeFloor[i];if(!wcNativeVisible(f->x[0],f->z[0]))continue;
+            glColor3b(180,178,170);for(k=0;k<4;k++){int j=k==3?2:k;tv((int)(f->x[j]*128)&1023,(int)(f->z[j]*128)&1023,(int)(f->x[j]*64),(int)(f->y[j]*64)+2,(int)(f->z[j]*64));}
+            glColor3b(133,132,128);for(k=0;k<4;k++){int j=k==3?0:2-k;tv((int)(f->x[j]*128)&1023,(int)(f->z[j]*128)&1023,(int)(f->x[j]*64),(int)(f->t[j]*64),(int)(f->z[j]*64));}
+        }
+    }else if(pass==1){
+        for(i=0;i<sizeof(wcNativeWall)/sizeof(wcNativeWall[0]);i++){
+            const WCNativeWall *w=&wcNativeWall[i];if(!wcNativeVisible((w->x0+w->x1)*.5f,(w->z0+w->z1)*.5f))continue;
+            glColor3b(w->kind?150:205,w->kind?146:205,w->kind?140:195);wcNativeWallDraw(w);
+        }
+    }else{
+        for(i=0;i<sizeof(wcNativePane)/sizeof(wcNativePane[0]);i++){
+            const WCNativeWall *w=&wcNativePane[i];if(wcNativeBroken[i]||!wcNativeVisible((w->x0+w->x1)*.5f,(w->z0+w->z1)*.5f))continue;
+            if(w->kind){int k;glColor3b(105,109,109);for(k=0;k<7;k++){WCNativeWall bar=*w;float a=k/7.0f,b=a+.035f;bar.x0=w->x0+(w->x1-w->x0)*a;bar.z0=w->z0+(w->z1-w->z0)*a;bar.x1=w->x0+(w->x1-w->x0)*b;bar.z1=w->z0+(w->z1-w->z0)*b;wcNativeWallDraw(&bar);}}
+            else{glColor3b(117,158,165);wcNativeWallDraw(w);}
         }
     }
 }
@@ -187,63 +181,20 @@ static void wcBoxBatch(float x,float y,float z,float w,float h,float d,int r,int
     wcBoxQuad(x0,y1,z0,x1,y1,z0,x1,y1,z1,x0,y1,z1,u,v);
     if(y>2.5f&&h<1.0f){glColor3b(r*3/5,g*3/5,b*3/5);wcBoxQuad(x0,y0,z0,x1,y0,z0,x1,y0,z1,x0,y0,z1,u,v);}
 }
-/* V26: six shell faces, two independent glass panels and two cheap interior boxes. */
-static void wcShopDraw(unsigned i,int tex){
-    const WCShop *s=&wcShops[i];int a=(int)(s->x*64),b=(int)((s->x+s->dir*s->depth)*64),l=(int)((s->z-s->half)*64),r=(int)((s->z+s->half)*64);
-    int y=(int)(s->y*64),t=y+480,windowTop=y+215,k;
-    if(tex==TX_WALL){
-        glColor3b(205,205,195);
-        wcBoxQuad(b,y,l,b,y,r,b,t,r,b,t,l,2048,1024);
-        wcBoxQuad(a,y,l,b,y,l,b,t,l,a,t,l,1024,1024);
-        wcBoxQuad(a,y,r,b,y,r,b,t,r,a,t,r,1024,1024);
-        wcBoxQuad(a,windowTop,l,a,windowTop,r,a,t,r,a,t,l,1023,511);
-        /* concrete pilasters, shop canopy and a continuous upper facade */
-        glColor3b(177,173,160);
-        for(k=0;k<=2;k++){int z=l+(r-l)*k/2;wcBoxQuad(a-s->dir*4,y,z-7,a-s->dir*4,y,z+7,a-s->dir*4,windowTop,z+7,a-s->dir*4,windowTop,z-7,64,511);}
-        wcBoxQuad(a-s->dir*66,windowTop+8,l,a-s->dir*66,windowTop+8,r,a,windowTop+8,r,a,windowTop+8,l,1023,128);
-    }else if(tex==TX_ROAD_SAND){
-        glColor3b(190,185,173);wcBoxQuad(a,y,l,b,y,l,b,y,r,a,y,r,2048,2048);
-        /* Narrow raised sidewalk joins the room to the street edge. */
-        wcBoxQuad(a-s->dir*70,y+3,l,a,y+3,l,a,y+3,r,a-s->dir*70,y+3,r,128,2048);
-        glColor3b(140,143,142);wcBoxQuad(a,t,l,b,t,l,b,t,r,a,t,r,2048,2048);
-        glColor3b(100,104,101);wcBoxQuad(a,t-8,l,b,t-8,l,b,t-8,r,a,t-8,r,2048,2048);
-    }else if(tex==TX_WHITE){
-        /* Opaque tinted glass, not alpha blending: after breaking it is truly absent. */
-        for(k=0;k<2;k++)if(!(wcShopBroken[i]&(1<<k))){
-            int z0=l+k*(r-l)/2,z1=l+(k+1)*(r-l)/2;
-            glColor3b(103,143,151);wcBoxQuad(a,y+2,z0,a,y+2,z1,a,windowTop,z1,a,windowTop,z0,64,64);
-            glColor3b(205,223,219);wcBoxQuad(a+s->dir*-2,y+165,z0+10,a+s->dir*-2,y+165,z1-10,a+s->dir*-2,y+180,z1-10,a+s->dir*-2,y+180,z0+10,64,64);
-        }
-        for(k=0;k<2;k++)if(!(wcShopBroken[i]&(4<<k)))wcBoxBatch(s->x+s->dir*(s->depth*.64f),s->y,s->z+(k?2.7f:-2.7f),.65f,.8f,.65f,145,116,80);
-    }
+/* Break glass / gates on contact; solid walls use nearest segment, not whole room AABB. */
+static void wcNativeHit(Car *c,const WCNativeWall *w,int breakable,unsigned id){
+    float dx=w->x1-w->x0,dz=w->z1-w->z0,px,pz,t,d2,r=c->cr+.08f,vn;
+    if(c->y+1.35f<w->y||c->y>w->t+.2f||fabsf(c->x-(w->x0+w->x1)*.5f)>30||fabsf(c->z-(w->z0+w->z1)*.5f)>30)return;
+    d2=dx*dx+dz*dz;if(d2<.0001f)return;t=clampf(((c->x-w->x0)*dx+(c->z-w->z0)*dz)/d2,0,1);
+    px=c->x-w->x0-t*dx;pz=c->z-w->z0-t*dz;d2=px*px+pz*pz;if(d2>=r*r)return;
+    if(breakable&&fabsf(c->spd)>.8f){wcNativeBroken[id]=1;c->vx*=.96f;c->vz*=.96f;spawnPart(PT_DUST,c->x,c->y+.8f,c->z,0,1,0,.35f);return;}
+    if(d2>.00001f){float d=sqrtf(d2);px/=d;pz/=d;c->x+=px*(r-d);c->z+=pz*(r-d);}
+    else{float d=sqrtf(dx*dx+dz*dz);px=-dz/d;pz=dx/d;if(c->vx*px+c->vz*pz>0){px=-px;pz=-pz;}c->x+=px*r;c->z+=pz*r;}
+    vn=c->vx*px+c->vz*pz;if(vn<0){c->vx-=vn*px;c->vz-=vn*pz;}
 }
-/* Axis-aligned solid collision; glass and interior props have separate one-shot state. */
-static void wcShopWall(Car *c,float x,float z,float hw,float hd){
-    float dx=c->x-x,dz=c->z-z,px=hw+c->cr-fabsf(dx),pz=hd+c->cr-fabsf(dz),nx=0,nz=0,vn;
-    if(px<=0||pz<=0)return;
-    if(px<pz){nx=dx<0?-1:1;c->x+=nx*px;}else{nz=dz<0?-1:1;c->z+=nz*pz;}
-    vn=c->vx*nx+c->vz*nz;if(vn<0){c->vx-=vn*nx;c->vz-=vn*nz;}
-}
-static void wcShopCollide(Car *c){
-    unsigned i;int k;
-    for(i=0;i<WC_SHOPS;i++){
-        const WCShop *s=&wcShops[i];float u=(c->x-s->x)*s->dir,dz=c->z-s->z;
-        if(u<-4||u>s->depth+4||fabsf(dz)>s->half+4||c->y>s->y+7.5f||c->y+1.4f<s->y)continue;
-        for(k=0;k<2;k++){
-            float mid=s->z+(k?1:-1)*s->half*.5f;
-            if(!(wcShopBroken[i]&(1<<k))&&fabsf(c->z-mid)<s->half*.5f+c->cr&&fabsf(u)<c->cr+1.4f&&fabsf(c->spd)>.8f){
-                wcShopBroken[i]|=1<<k;c->vx*=.96f;c->vz*=.96f;c->nitro=clampf(c->nitro+.8f,0,100);
-                spawnPart(PT_DUST,s->x,s->y+1.2f,c->z,0,1.0f,0,.35f);
-            }
-            if(!(wcShopBroken[i]&(4<<k))&&fabsf(u-s->depth*.64f)<c->cr+.65f&&fabsf(dz-(k?2.7f:-2.7f))<c->cr+.65f&&fabsf(c->spd)>.8f){
-                wcShopBroken[i]|=4<<k;c->vx*=.95f;c->vz*=.95f;
-                spawnPart(PT_DUST,c->x,s->y+.4f,c->z,0,1.0f,0,.45f);
-            }
-        }
-        wcShopWall(c,s->x+s->dir*s->depth,s->z,.18f,s->half);
-        wcShopWall(c,s->x+s->dir*s->depth*.5f,s->z-s->half,s->depth*.5f,.18f);
-        wcShopWall(c,s->x+s->dir*s->depth*.5f,s->z+s->half,s->depth*.5f,.18f);
-    }
+static void wcNativeCollide(Car *c){unsigned i;if(!((c->idx>=75&&c->idx<=110)||(c->idx>=275&&c->idx<=385)))return;
+    for(i=0;i<sizeof(wcNativePane)/sizeof(wcNativePane[0]);i++)if(!wcNativeBroken[i])wcNativeHit(c,&wcNativePane[i],1,i);
+    for(i=0;i<sizeof(wcNativeWall)/sizeof(wcNativeWall[0]);i++)wcNativeHit(c,&wcNativeWall[i],0,0);
 }
 static int wcBoxMaterial(const WCBox *b){return b->type==4?TX_WALL:b->type==0?((b->hw>6||b->hd>6)?TX_ROCK:TX_WALL):TX_ROAD_SAND;}
 static int wcPropMaterial(int k){return k==2?TX_BARREL:k==3?TX_TIRES:TX_WHITE;}
@@ -277,11 +228,8 @@ static void wcDrawScene(void){
             else if(k==5)wcBoxBatch(p->x,p->y,p->z,r,h,.15f,123,116,94);
             else wcBoxBatch(p->x,p->y,p->z,r,h,r,k==7?88:172,k==7?103:138,k==7?83:95);
         }
-        if(tex==TX_WHITE)wcTunnelDraw(1);
-        if(tex==TX_WALL||tex==TX_ROAD_SAND||tex==TX_WHITE)for(i=0;i<WC_SHOPS;i++){
-            const WCShop *s=&wcShops[i];int dx=iabs((int)s->x-camXi),dz=iabs((int)s->z-camZi);
-            if(dx<=36&&dz<=36&&inView((int)s->x,(int)s->z,13))wcShopDraw(i,tex);
-        }
+        if(tex==TX_WALL)wcTunnelDraw(1);
+        if(tex==TX_WHITE)wcTunnelDraw(2);
         glEnd();
     }
     glPopMatrix(1);
@@ -289,22 +237,7 @@ static void wcDrawScene(void){
 static void wcCollide(Car *c){
     unsigned i;
     if(!c->alive)return;
-    wcShopCollide(c);
-    /* Same outer side as the tunnel wall; longitudinal ends stay open. */
-    {int q=c->idx;if((q>=85&&q<97)||(q>=359&&q<374)){
-        float lat=(c->x-roadX[q])*nrmX[q]+(c->z-roadZ[q])*nrmZ[q],wall=wcBranch[q]+3.0f;
-        float delta=lat-wall;
-        if(fabsf(delta)<c->cr&&c->y<roadH[q]+3.5f&&c->y+1.1f>roadH[q]){
-            float side=delta>0?1.0f:-1.0f,nx=nrmX[q]*side,nz=nrmZ[q]*side;
-            float vn=c->vx*nx+c->vz*nz;
-            c->x+=nx*(c->cr-fabsf(delta));c->z+=nz*(c->cr-fabsf(delta));
-            if(vn<0){c->vx-=vn*nx;c->vz-=vn*nz;}
-        }
-    }}
-    {int g;static const int gate[2]={85,359};for(g=0;g<2;g++)if(!wcGateBroken[g]){
-        int q=gate[g];float x=roadX[q]+nrmX[q]*wcBranch[q],z=roadZ[q]+nrmZ[q]*wcBranch[q];
-        if(fabsf(c->x-x)<4.2f&&fabsf(c->z-z)<4.2f&&fabsf(c->spd)>1.0f&&fabsf(c->y-roadH[q])<2.0f){wcGateBroken[g]=1;c->vx*=.96f;c->vz*=.96f;spawnPart(PT_DUST,x,roadH[q]+1,z,0,1,0,.4f);}
-    }}
+    wcNativeCollide(c);
     for(i=0;i<WC_PROPS;i++){
         const WCProp *p=&wcProps[i];float rr,dx,dz;
         if(wcBroken[i]||fabsf(c->x-p->x)>6.0f||fabsf(c->z-p->z)>6.0f)continue;

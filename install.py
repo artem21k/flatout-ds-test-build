@@ -89,12 +89,14 @@ try:
  m=once(m,'if(lodArr[k]==0) lodArr[k]=1;','if(lodArr[k]==0) lodArr[k]=1;\n            if((mapId==WC_MAP || (DA_IS_MAP(mapId) && (d2>18.0f*18.0f || perfLevel>=1))) && lodArr[k]<2) lodArr[k]=2;','Water Canal and Derby opponents low-poly LOD')
 
  # V27: clearly visible ROM revision, branch lines on map, and avoid multi-step catchup on expensive maps.
- m=once(m,'BUILD 8','V27 BUILD','V27 visible revision')
+ m=once(m,'BUILD 8','V28 BUILD','V27 visible revision')
  m=once(m,'static int perfLevel, perfLag=1, perfBad, perfGood, perfMin, perfProbe;','static int perfLevel, perfLag=1, perfBad, perfGood, perfMin, perfProbe;\nstatic int v27FrameTicks=547;','V27 frame measurement')
  m=once(m,'if(lag<1) lag=1; else if(lag>4) lag=4;','if(tk>0) v27FrameTicks=(v27FrameTicks*3+tk)/4;\n            if(lag<1) lag=1; else if(lag>4) lag=4;','V27 raw timer')
- m=once(m,'    hArrow(mapOx+p->x*mapS','    if(mapId==WC_MAP||gmode==GM_DERBY){siprintf(b,"V27 %d FPS",32800/(v27FrameTicks>0?v27FrameTicks:1));htextS(10,145,b,COL_CREAM,1);}\n    hArrow(mapOx+p->x*mapS','V27 HUD FPS')
- m=once(m,'        if(mapId==3){int k,j;','        if(mapId==WC_MAP){for(i=0;i<npts;i+=2)if(wcBranch[i]>5)hdisc((int)(mapOx+(roadX[i]+nrmX[i]*wcBranch[i])*mapS),(int)(mapOy+(roadZ[i]+nrmZ[i]*wcBranch[i])*mapS),1,C15(205,174,100));}\n        if(mapId==3){int k,j;','V27 branch minimap')
+ m=once(m,'    hArrow(mapOx+p->x*mapS','    if(mapId==WC_MAP||gmode==GM_DERBY){siprintf(b,"V28 %d FPS",32800/(v27FrameTicks>0?v27FrameTicks:1));htextS(10,145,b,COL_CREAM,1);}\n    hArrow(mapOx+p->x*mapS','V27 HUD FPS')
+ m=once(m,'        if(mapId==3){int k,j;','        if(mapId==WC_MAP){for(i=0;i<(int)(sizeof(wcNativeLine)/sizeof(wcNativeLine[0]));i++)hdisc((int)(mapOx+wcNativeLine[i][0]*mapS),(int)(mapOy+wcNativeLine[i][1]*mapS),1,C15(205,174,100));}\n        if(mapId==3){int k,j;','V27 branch minimap')
  m=once(m,'if(perfLevel>=PERF_CATCHUP && perfLag>=2){ int ex=perfLag-1; if(ex>2) ex=2;','if(perfLevel>=PERF_CATCHUP && perfLag>=2){ int ex=perfLag-1; if(ex>((mapId==WC_MAP||gmode==GM_DERBY)?1:2)) ex=((mapId==WC_MAP||gmode==GM_DERBY)?1:2);','V27 catch-up cap')
+ # V28 fence reuses Harvest atlas; its declarations must precede the arena renderer.
+ m=once(m,'#include "derby_bsp_render.h"\nstatic void drawArena(void){daDrawArena();}\n\n#include "maps.h"','static void daDrawArena(void);\nstatic void drawArena(void){daDrawArena();}\n\n#include "maps.h"\n#include "derby_bsp_render.h"','V28 renderer dependency order')
  outputs={'main.c':m,'maps.h':maps,'drivers.h':d,'audio.h':au}
  if not a.staged:
   for n in ('cars.h','skins.h','carimgs.h','carinterior.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','parkinglot.h','parkinglot_render.h','parkinglot_art.h','roof_metal.h','watercanal_data.h','watercanal_art.h','watercanal.h','derby_bsp.h','derby_bsp_data.h','derby_bsp_art.h','derby_bsp_render.h','desertdata.h','deserttown.h'):outputs[n]=(P/n).read_text(encoding='utf-8')
@@ -104,5 +106,5 @@ try:
   for n in outputs:
    if (R/n).exists():shutil.copy2(R/n,backup/n)
  for n,v in outputs.items():(R/n).write_text(v,encoding='utf-8')
- print('V27 applied: native map revisions, branches and visible build ID.')
+ print('V28 applied: native map revisions, branches and visible build ID.')
 except (OSError,RuntimeError) as e:print('ERROR:',e,file=sys.stderr);sys.exit(1)

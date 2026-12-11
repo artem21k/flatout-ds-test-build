@@ -71,6 +71,13 @@ static void daDrawPropsBatch(void){
         if(!structural&&(dx>(perfLevel>=2?42:60)||dz>(perfLevel>=2?42:60)||!inView(x/8,z/8,5)))continue;
         if(structural){const GSRoof *r=&gsRoofs[p->group-1];if(!gsVisible(r->x,r->z,r->hx+r->hz))continue;near=1;}
         y=(int)(p->baseY*8);
+        if(!p->broken&&p->kind==GS_POST&&da==&daData[5]&&src->h>=100)near=1;
+        if(!p->broken&&p->kind==GS_GLASS){
+            daColor(4,235);
+            if(hx>=hz)daPropQuad(4,x-hx,y,z,x+hx,y,z,x+hx,y+h,z,x-hx,y+h,z);
+            else daPropQuad(4,x,y,z-hz,x,y,z+hz,x,y+h,z+hz,x,y+h,z-hz);
+            continue;
+        }
         if(p->broken){if(!near)continue;y=(int)(gsBaseY(x*.125f,z*.125f)*8);h=2;hx=hx>1?hx:1;hz=hz>1?hz:1;}
         else if(structural){const GSRoof *r=&gsRoofs[p->group-1];h=(int)((gsBaseY(r->x,r->z)+r->h-p->baseY)*8);}
         daPropBox(x,z,y,hx,hz,h,m,near);
@@ -79,26 +86,43 @@ static void daDrawPropsBatch(void){
     }
     glEnd();glPopMatrix(1);
 }
-/* V27: actual perimeter fencing; fixed edge collision remains daBoundary(). */
-static void daFenceSegment(int x0,int z0,int x1,int z1){
-    int y0,y1;
+/* V28: the 3 flat arenas use concrete; Bowl fences sit at the crest, never in front of the banking. */
+static int daEdgeVisible(int x0,int z0,int x1,int z1){
     int x=(x0+x1)/16,z=(z0+z1)/16,m=(iabs(x1-x0)+iabs(z1-z0))/16+4;
-    if(iabs(x-camXi)>64+m||iabs(z-camZi)>64+m||!inView(x,z,m))return;
-    y0=(int)(daHeight(x0*.125f,z0*.125f)*8);y1=(int)(daHeight(x1*.125f,z1*.125f)*8);
-    daColor(8,225);
-    daPropQuad(8,x0,y0+3,z0,x1,y1+3,z1,x1,y1+5,z1,x0,y0+5,z0);
-    daPropQuad(8,x0,y0+13,z0,x1,y1+13,z1,x1,y1+15,z1,x0,y0+15,z0);
-    daPropQuad(8,x0,y0,z0,x0+(x1-x0)/24,y0,z0+(z1-z0)/24,x0+(x1-x0)/24,y0+17,z0+(z1-z0)/24,x0,y0+17,z0);
+    return iabs(x-camXi)<=70+m&&iabs(z-camZi)<=70+m&&inView(x,z,m);
+}
+static void daConcreteSegment(int x0,int z0,int x1,int z1){
+    if(!daEdgeVisible(x0,z0,x1,z1))return;
+    daColor(5,235);daPropQuad(5,x0,0,z0,x1,0,z1,x1,26,z1,x0,26,z0);
 }
 static void daDrawFence(void){
-    int i;static const short cx[17]={256,237,181,98,0,-98,-181,-237,-256,-237,-181,-98,0,98,181,237,256};
-    static const short cz[17]={0,98,181,237,256,237,181,98,0,-98,-181,-237,-256,-237,-181,-98,0};
-    if(daRound())for(i=0;i<16;i++)daFenceSegment(da->hx*cx[i]/256,da->hz*cz[i]/256,da->hx*cx[i+1]/256,da->hz*cz[i+1]/256);
-    else for(i=0;i<6;i++){
+    int i;
+    if(daRound())return;
+    for(i=0;i<6;i++){
         int x0=-da->hx+2*da->hx*i/6,x1=-da->hx+2*da->hx*(i+1)/6,z0=-da->hz+2*da->hz*i/6,z1=-da->hz+2*da->hz*(i+1)/6;
-        daFenceSegment(x0,-da->hz,x1,-da->hz);daFenceSegment(x0,da->hz,x1,da->hz);
-        daFenceSegment(-da->hx,z0,-da->hx,z1);daFenceSegment(da->hx,z0,da->hx,z1);
+        daConcreteSegment(x0,-da->hz,x1,-da->hz);daConcreteSegment(x0,da->hz,x1,da->hz);
+        daConcreteSegment(-da->hx,z0,-da->hx,z1);daConcreteSegment(da->hx,z0,da->hx,z1);
     }
+}
+/* Reuse the exact Harvest chain-link atlas, no new VRAM. Fixed collision is daBoundary. */
+static void daDrawBowlMesh(void){
+    int i,k,u0,u1,vb,vt;
+    static const short cx[25]={256,247,222,181,128,66,0,-66,-128,-181,-222,-247,-256,-247,-222,-181,-128,-66,0,66,128,181,222,247,256};
+    static const short cz[25]={0,66,128,181,222,247,256,247,222,181,128,66,0,-66,-128,-181,-222,-247,-256,-247,-222,-181,-128,-66,0};
+    if(!daRound()||fmTexId<0)return;
+    glBindTexture(0,fmTexId);curTex=-2;fmUV(FL_MET,0,&u0,&u1,&vb,&vt);
+    glPushMatrix();mtxS(inttof32(32),inttof32(32),inttof32(32));glBegin(QUADS_MODE);glColor3b(255,255,255);
+    for(i=0;i<24;i++){
+        int x0=da->hx*cx[i]/256,z0=da->hz*cz[i]/256,x1=da->hx*cx[i+1]/256,z1=da->hz*cz[i+1]/256;
+        if(!daEdgeVisible(x0,z0,x1,z1))continue;
+        for(k=0;k<3;k++){
+            int a=x0+(x1-x0)*k/3,b=z0+(z1-z0)*k/3,c=x0+(x1-x0)*(k+1)/3,d=z0+(z1-z0)*(k+1)/3;
+            int y0=(int)(daHeight(a*.125f,b*.125f)*8),y1=(int)(daHeight(c*.125f,d*.125f)*8);
+            tv(u0,vb,a*16,y0*16,b*16);tv(u1,vb,c*16,y1*16,d*16);
+            tv(u1,vt,c*16,(y1+20)*16,d*16);tv(u0,vt,a*16,(y0+20)*16,b*16);
+        }
+    }
+    glEnd();glPopMatrix(1);curTex=-1;
 }
 static void daDrawArena(void){
     int i,k;
@@ -115,6 +139,7 @@ static void daDrawArena(void){
         for(k=0;k<4;k++)daVert(t->mat,(k==1||k==2),(k>=2),t->p[k*3],t->p[k*3+1],t->p[k*3+2]);
     }
     glEnd();glPopMatrix(1);
+    daDrawBowlMesh();
     daDrawPropsBatch();
     gsBudget=256;
     for(i=0;i<da->nr&&i<GS_ROOFS;i++){

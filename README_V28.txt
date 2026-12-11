@@ -1,0 +1,7 @@
+FlatOut DS V28 — corrective map update (based on V27)
+Install: overwrite the files in the repository root and .github/workflows/build.yml, then run Build NDS. Artifact: Flatout-DS-V28. Do not run install.py on the root before CI; the workflow patches the temporary source copy.
+
+Derby: the three non-Bowl arenas have flat ground and concrete perimeter walls. Bowl 1–3 retain banked edges with unbreakable Harvest-style mesh fencing at the crest. Bowl 1 central floor is flat; Bowl 2/3 retain the previous central terrain. Skyscraper: 12 former static structural pillars are breakable GS_POST props, and their 48 obsolete fixed collision walls are removed. Parking Lot: accessible storefront shell with 16 breakable glass panels and four breakable interior objects.
+Water Canal: replaced invented shop rooms with four simplified footprints derived from BSP glass brushes 16–35; 20 glass panels; two simplified side passages with four breakable gates, map lines; source-model building bounds used for selected urban buildings and canal_school. Retained the prior primary route and most background geometry. Not a complete exact reconstruction. Floor heights, passage cross-sections and solid room shells are simplified for DS.
+
+Validation: native host harness tests/v28_maps_host.c compiled and run with AddressSanitizer and UndefinedBehaviorSanitizer, 3269 checks. CI source preparation including memory packing passed. No devkitARM or physical DS available here, so no verified ARM9 ROM, FPS or final RAM result. V27 remains in its original archive for rollback.

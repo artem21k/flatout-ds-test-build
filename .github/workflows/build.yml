@@ -36,7 +36,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare and validate game sources (V28 verified source staging)
+      - name: Prepare and validate game sources (V31 verified source staging)
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/flatout-src"
@@ -149,10 +149,10 @@ jobs:
           main = re.sub(r'\bfp\[', 'fprops[', main)
           maps = re.sub(r'\bfp\[', 'fprops[', read('maps.h'))
           audio = re.sub(r'\bunsigned char engHi\[', 'u16 engHi[', audio)
-          main = main.replace('V28 BUILD', 'V28 R'+os.environ.get('GITHUB_RUN_NUMBER','0'))
-          require(r'\bwcTunnelDraw\(', read('watercanal.h'), 'V28 tunnel render')
-          require(r'\bdaDrawFence\(', read('derby_bsp_render.h'), 'V28 perimeter fence')
-          require(r'\bv27FrameTicks\b', main, 'V28 FPS counter')
+          main = main.replace('V31 BUILD', 'V31 R'+os.environ.get('GITHUB_RUN_NUMBER','0'))
+          require(r'\bwcDrawRoad\(', read('watercanal.h'), 'V31 BSP render')
+          require(r'\bdaDrawFence\(', read('derby_bsp_render.h'), 'V31 perimeter fence')
+          require(r'\bv27FrameTicks\b', main, 'V31 FPS counter')
           write('main.c', main)
           write('maps.h', maps)
           write('audio.h', audio)
@@ -165,10 +165,8 @@ jobs:
       - name: Prepare devkitPro ARM9 project
         run: |
           set -euo pipefail
-          git clone --depth 1 https://github.com/devkitPro/nds-examples.git "$RUNNER_TEMP/nds-examples"
-          git -C "$RUNNER_TEMP/nds-examples" rev-parse HEAD
-          TEMPLATE=$(find "$RUNNER_TEMP/nds-examples/templates" -type d -name arm9 -print -quit)
-          test -n "$TEMPLATE"
+          TEMPLATE="$DEVKITPRO/examples/nds/templates/arm9"
+          test -f "$TEMPLATE/Makefile"
           cp -r "$TEMPLATE" proj
           mkdir -p proj/source
           find proj/source -mindepth 1 -maxdepth 1 -exec rm -rf {} +
@@ -179,7 +177,7 @@ jobs:
           python3 - <<'PY'
           import pathlib,re,sys
           p=pathlib.Path('proj/Makefile')
-          s=p.read_text()
+          s=p.read_text().replace('-O3', '-O2')
           # Preserve the template's link flags; add missing libraries only.
           def fix(m):
               line=m.group(0)
@@ -236,7 +234,7 @@ jobs:
           rm -f proj/Flatout-DS.nds
           "$NDSTOOL" -c proj/Flatout-DS.nds \
             -9 proj/Flatout-DS.elf -7 "$ARM7_ELF" \
-            -b proj/icon.bmp 'Flatout DS;Homebrew;devkitPro' \
+            -b proj/icon.bmp 'Flatout DS V31;Water Canal 1;Homebrew' \
             -d proj/nitrofiles
           test -s proj/Flatout-DS.nds
           ls -lh proj/Flatout-DS.nds
@@ -244,6 +242,6 @@ jobs:
       - name: Upload NDS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Flatout-DS-V28
+          name: Flatout-DS-V31
           path: proj/Flatout-DS.nds
           if-no-files-found: error

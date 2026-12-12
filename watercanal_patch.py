@@ -20,6 +20,7 @@ def apply_watercanal(m):
         m,n=re.subn(pat,lambda q:q[1]+'[6]'+q[2]+q[3].rstrip()+','+extra+' };',m)
         if n!=1:raise RuntimeError('V21 theme '+name)
     once('static int  treeCull=85;', '''static void wcBuild(void);
+static void wcMoveLoose(void);
 static void wcTexture(int active);
 static void wcDrawRoad(void);
 static void wcDrawScene(void);
@@ -28,9 +29,9 @@ static float wcSurface(int i,float x,float z);
 static void wcAttitude(int i,float x,float z,float sn,float cs,float *pitch,float *roll);
 static int  treeCull=85;''')
     once('trackHilly=(which==0||which==1||which==2);','trackHilly=(which>=0&&which<=3);')
-    once('    if(trackHilly){                       /* RALLY FOREST:', '''    if(which==3){npts=WC_N;for(i=0;i<npts;i++){roadX[i]=wcRoute[i][0];roadZ[i]=wcRoute[i][1];}}
+    once('    if(trackHilly){                       /* RALLY FOREST:', '''    if(which==3){npts=WC_N;for(i=0;i<npts;i++){roadX[i]=wcRoute[i].x;roadZ[i]=wcRoute[i].z;}}
     else if(trackHilly){                       /* RALLY FOREST:''')
-    once('    if(which==1){\n        for(i=0;i<npts;i++) roadH[i]', '    if(which==3){for(i=0;i<npts;i++)roadH[i]=wcHeight[i][3];}\n    else if(which==1){\n        for(i=0;i<npts;i++) roadH[i]')
+    once('    if(which==1){\n        for(i=0;i<npts;i++) roadH[i]', '    if(which==3){for(i=0;i<npts;i++)roadH[i]=(wcElevation[i]-64)/24.0f;}\n    else if(which==1){\n        for(i=0;i<npts;i++) roadH[i]')
     once('    if(mapId==3){dtBuild();return;}','    if(mapId==WC_MAP){wcBuild();return;}\n    if(mapId==3){dtBuild();return;}')
     once('    if(mapId==3)return dtSurface(i,x,z);','    if(mapId==WC_MAP)return wcSurface(i,x,z);\n    if(mapId==3)return dtSurface(i,x,z);')
     once('    if(mapId==3){c->y=roadH[i];','    if(mapId==3||mapId==WC_MAP){c->y=roadH[i];')
@@ -42,8 +43,29 @@ static int  treeCull=85;''')
     once('floattof32(mapId==3?-0.9f:-0.55f)','floattof32(mapId==WC_MAP?-2.5f:mapId==3?-0.9f:-0.55f)')
     once('            if(mapId==3)dtDrawScene();','            if(mapId==WC_MAP)wcDrawScene();\n            else if(mapId==3)dtDrawScene();')
     once('#include "deserttown.h"','#include "deserttown.h"\n#include "watercanal.h"')
-    # Banking follows the sampled cross section, same as contact height.
-    once('        if(mapId==3 && dtNearBranch(i)){','        if(mapId==WC_MAP){\n            wcAttitude(i,c->x,c->z,c->sn,c->cs,&pitchG,&rollG);\n        }\n        if(mapId==3 && dtNearBranch(i)){')
+    # On the DS, floating-point distance tests run in software. Rank nearby
+    # samples in fixed point and use the existing projection for progress.
+    once('    for(k=lo;k<=hi;k++){', '''    if(mapId==WC_MAP && !global){
+        int x=(int)(c->x*32), z=(int)(c->z*32);
+        unsigned nearest=~0u;
+        for(k=-2;k<=3;k++){
+            int n=prev+k;
+            if(n<0)n+=WC_N;
+            if(n>=WC_N)n-=WC_N;
+            int u=x-wcCenter[n].x, v=z-wcCenter[n].z;
+            unsigned distance=(unsigned)u*u+(unsigned)v*v;
+            if(distance<nearest){nearest=distance;best=n;}
+        }
+        bd=nearest*(1.0f/1024);
+    }else for(k=lo;k<=hi;k++){''')
+    once('    if(trackHilly){\n        float d=(c->x-roadX[i])', '''    if(mapId==WC_MAP){
+        wcAttitude(i,c->x,c->z,c->sn,c->cs,&pitchG,&rollG);
+    }else if(trackHilly){
+        float d=(c->x-roadX[i])''')
+    once('if(((frameNo+k)&1)==0) aiThink', 'if(mapId==WC_MAP ? ((wcStep+k)%4==0 || c->stuck>0) : ((frameNo+k)&1)==0) aiThink')
+    once('    if(state==ST_COUNT||state==ST_PLAY){                      /* SELECT', '''    if(mapId==WC_MAP){wcStep++;wcMoveLoose();}
+    if(state==ST_COUNT||state==ST_PLAY){                      /* SELECT''')
+    once('static void wcBuild(void);','static unsigned wcStep; static int wcLongTick;\nstatic void wcBuild(void);')
     # Keep old lap records in the same slots; add fourth race.
     once('static float trackLen[3];','static float trackLen[4];')
     once('buildTrack(2); trackLen[2]=trackTotal;','buildTrack(2); trackLen[2]=trackTotal;\n    buildTrack(3); trackLen[3]=trackTotal;')
@@ -76,4 +98,15 @@ static void v10HudTrack(void){''')
         wcThumbDraw(x+2,124,v10TrackThumbs[m],sel?0:3);
     }''')
     once('for(i=0;i<3;i++)if(tx>=8+i*82 && tx<86+i*82){','for(i=0;i<4;i++)if(tx>=4+i*63 && tx<64+i*63){')
+    # Distant bots integrate tyre forces in pairs of ticks, keeping the
+    # collision, movement and height sampling frequency unchanged.
+    once('dt=DT/(float)nsub;', 'dt=(wcLongTick?2.0f*DT:DT)/(float)nsub;')
+    once('c->nitro-=0.55f;', 'c->nitro-=wcLongTick?1.10f:0.55f;')
+    once('            driveCar(c,thr,str,nit,hb,drvRoad);', '''            wcLongTick=(mapId==WC_MAP && !c->isPlayer && c->spd>9 &&
+                (fabsf(c->x-cars[playerIdx].x)>32 || fabsf(c->z-cars[playerIdx].z)>32));
+            if(wcLongTick && ((wcStep+k)&1)){
+                c->x+=c->vx*DT;
+                c->z+=c->vz*DT;
+            }else driveCar(c,thr,str,nit,hb,drvRoad);
+            wcLongTick=0;''')
     return m

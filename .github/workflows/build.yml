@@ -36,7 +36,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Prepare and validate game sources (V31 verified source staging)
+      - name: Prepare and validate game sources (V44 verified source staging)
         run: |
           set -euo pipefail
           rm -rf "$RUNNER_TEMP/flatout-src"
@@ -46,7 +46,7 @@ jobs:
           import os, pathlib, re, shutil, subprocess, sys
           root = pathlib.Path.cwd()
           dst = pathlib.Path(os.environ['GAME_SRC'])
-          required = ('main.c','audio.h','textures.h','cars.h','sounds.h',
+          required = ('extra42.h','extra42_data.h','main.c','audio.h','textures.h','cars.h','sounds.h',
                       'images.h','carimgs.h','maps.h','forestatlas.h',
                       'mappics.h','menuroom.h','skins.h','drivers.h','carinterior.h','desertdata.h','deserttown.h','track_menu_art.h','gasstation.h','gasstation_render.h','gasstation_art.h','arena_score.h','parkinglot.h','parkinglot_render.h','parkinglot_art.h','roof_metal.h','watercanal_data.h','watercanal_art.h','watercanal.h','derby_bsp.h','derby_bsp_data.h','derby_bsp_art.h','derby_bsp_render.h')
           for folder in (root, root/'source'):
@@ -112,7 +112,7 @@ jobs:
           require(r'\bV13_ARENA_MODES\b', main, 'Gas Station arena modes')
           require(r'\bV21_WATER_CANAL\b', main, 'Water Canal 1 integration')
           require(r'\bwcCollide\(&cars\[i\]\)', main, 'Water Canal collisions')
-          require(r'\bv10TrackOrder\[4\]', main, 'four race maps')
+          require(r'\bv10TrackOrder\[6\]', main, 'six race maps')
           require(r'\bV14_PARKING_LOT\b', main, 'Parking Lot arena')
           require(r'\bV15_MAP_DEPTH\b', main, 'V15 W-buffer')
           require(r'\bV17_FO2_PHYSICS\b', main, 'V17 FO2 technical physics')
@@ -149,10 +149,10 @@ jobs:
           main = re.sub(r'\bfp\[', 'fprops[', main)
           maps = re.sub(r'\bfp\[', 'fprops[', read('maps.h'))
           audio = re.sub(r'\bunsigned char engHi\[', 'u16 engHi[', audio)
-          main = main.replace('V31 BUILD', 'V31 R'+os.environ.get('GITHUB_RUN_NUMBER','0'))
-          require(r'\bwcDrawRoad\(', read('watercanal.h'), 'V31 BSP render')
-          require(r'\bdaDrawFence\(', read('derby_bsp_render.h'), 'V31 perimeter fence')
-          require(r'\bv27FrameTicks\b', main, 'V31 FPS counter')
+          main = main.replace('V44 BUILD', 'V44 R'+os.environ.get('GITHUB_RUN_NUMBER','0'))
+          require(r'\bwcDrawRoad\(', read('watercanal.h'), 'V44 BSP render')
+          require(r'\bdaDrawFence\(', read('derby_bsp_render.h'), 'V44 perimeter fence')
+          require(r'\bv27FrameTicks\b', main, 'V44 FPS counter')
           write('main.c', main)
           write('maps.h', maps)
           write('audio.h', audio)
@@ -234,7 +234,7 @@ jobs:
           rm -f proj/Flatout-DS.nds
           "$NDSTOOL" -c proj/Flatout-DS.nds \
             -9 proj/Flatout-DS.elf -7 "$ARM7_ELF" \
-            -b proj/icon.bmp 'Flatout DS V31;Water Canal 1;Homebrew' \
+            -b proj/icon.bmp 'Flatout DS V44;City and Riverbay;Homebrew' \
             -d proj/nitrofiles
           test -s proj/Flatout-DS.nds
           ls -lh proj/Flatout-DS.nds
@@ -242,6 +242,6 @@ jobs:
       - name: Upload NDS artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Flatout-DS-V31
+          name: Flatout-DS-V44
           path: proj/Flatout-DS.nds
           if-no-files-found: error

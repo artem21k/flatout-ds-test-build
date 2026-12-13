@@ -1,4 +1,4 @@
-/* V16: recessed opaque bays and aspect-correct engine blocks.
+/* V37: fitted mechanical assemblies for every exposed engine bay.
  * Uses the V6 64x64 RGB16 atlas; bottom unused row contains a solid swatch.
  * All geometry uses the original body coordinate system and damage LOD. */
 #ifndef FLATOUT_CARINTERIOR_H
@@ -63,47 +63,66 @@ static InnerFit innerFit(const Car *c,const CarDef *d,int (*P)[NRING][2][3],int 
     f.w-=90; f.lo+=40; f.hi-=60;
     return f;
 }
-/* Keep longitudinal range narrow enough that height changes across a
- * sharply sloped bonnet do not force the entire engine into a paper sheet. */
+/* V37 mechanical assemblies. Colour, banks, rib count and induction layout per body.
+   All dimensions are relative to the fitted space between the inner wings. */
 static void innerEquipment(const Car *c,const CarDef *d,int (*P)[NRING][2][3],int a,int b,int kind,int C,int S,int f100,int lod,int need)
 {
-    int z0,z1,mid,half,span,w,h,y,k; InnerFit fit;
-    if(a<0 || b<=a || b>=d->nst) return;
-    for(k=a;k<b;k++) if(d->st[k].fl&4) return;
-    z0=d->st[b].b; z1=d->st[a].b; span=z1-z0;
-    if(span<180) return;
-    mid=kind==1?z1-span/5:z0+span*35/100;
-    half=kind==1?span/14:span/4;
-    if(half<40) half=40;
-    /* Try a few narrower fits when arches or slope restrict the bay. */
-    for(k=0;k<9;k++){
-        fit=innerFit(c,d,P,a,b,mid-half,mid+half,need);
-        if(fit.w>=160 && fit.hi-fit.lo>=120) break;
-        half=half*3/4;
+    static const unsigned char style[NCARDEF][5]={
+        {2,3,141,154,157},{2,4,192,67,40},{2,4,95,118,164},{0,4,175,186,193},
+        {2,4,195,41,28},{2,4,204,130,52},{1,6,99,150,113},{2,6,107,121,141},
+        {2,4,225,153,39},{1,6,64,125,188},{0,3,163,115,79},{2,4,141,64,38},
+        {2,4,48,94,161},{0,4,134,151,158},{0,4,194,51,41},{0,4,206,50,34},
+        {0,4,62,107,184},{1,4,187,53,48},{2,3,188,133,45},{2,5,149,31,35},
+        {0,4,73,92,119},{1,6,204,167,102},{2,4,140,162,182},{2,4,208,71,31},
+        {1,6,145,154,175},{1,4,65,116,115}};
+    if(a<0||b<=a||b>=d->nst)return;
+    const unsigned char *st=style[c->model];
+    int z0=d->st[b].b,z1=d->st[a].b,span=z1-z0;
+    int mid=z0+span*(kind==1?72:46)/100,D=span*(kind==1?15:39)/100;
+    InnerFit fit;
+    for(int k=0;;k++){
+        fit=innerFit(c,d,P,a,b,mid-D,mid+D,need);
+        if(fit.w>180&&fit.hi-fit.lo>100)break;
+        if(k==7||D<60)return;
+        D=D*4/5;
     }
-    if(k==9 || half<35) return;
-    y=fit.lo; h=fit.hi-fit.lo;
-    if(kind==0){ /* Front engine: 16:10 artwork, NOT the whole bonnet. */
-        w=half*8/5; if(w>fit.w*4/5) w=fit.w*4/5;
-        half=w*5/8; if(half<35) return; w=half*8/5;
-        innerBox(-w,w,y,y+h*3/4,mid-half,mid+half,innerTile(c->model),f100*255/100,f100*255/100,f100*255/100,C,S,lod);
-    } else if(kind==1){ /* Radiator only, front of rear-engine car. */
-        w=fit.w*4/5;
-        innerBox(-w,w,y,y+h*3/4,mid-half,mid+half,-1,100,110,116,C,S,lod);
-        /* Dark grille face on the cabin side; offset from the box face. */
-        if(lod<2 && half>45){
-            int p[4][3]={{-w*4/5,y+h/5,mid-half-8},{w*4/5,y+h/5,mid-half-8},{w*4/5,y+h*3/5,mid-half-8},{-w*4/5,y+h*3/5,mid-half-8}};
-            glColor3b(48,52,55); innerSolid(p[0],p[1],p[2],p[3],C,S);
-        }
-    } else { /* Rear engine: two simple blocks and a compact battery. */
-        w=fit.w*55/100;
-        innerBox(-w,w,y,y+h/2,mid-half,mid+half,-1,100,105,110,C,S,lod);
-        innerBox(-w*3/4,w*3/4,y+h/2,y+h*85/100,mid-half*3/4,mid+half*3/4,-1,152,155,159,C,S,lod);
-        if(lod<2 && fit.w-w>140){
-            int bx=w+55,ex=fit.w*95/100;
-            innerBox(bx,ex,y,y+h*45/100,mid-half*2/3,mid+half*2/3,-1,49,55,60,C,S,lod);
+    int W=fit.w*94/100,Y=fit.lo,H=fit.hi-Y;
+    int r=st[2]*f100/100,g=st[3]*f100/100,bl=st[4]*f100/100;
+    /* Normalised box corners. Solid swatch keeps shading independent of paint. */
+#define BAY(L,R,B,T,F,A,U,V,Z,Q) innerBox(W*(L)/100,W*(R)/100,Y+H*(B)/100,Y+H*(T)/100,mid+D*(F)/100,mid+D*(A)/100,-1,U,V,Z,C,S,Q)
+    BAY(-100,100,0,23,-100,100,37,41,45,lod);
+    if(kind==1){
+        BAY(-91,91,23,75,-82,86,108,118,126,lod);
+        if(lod==0)for(int j=-65;j<=65;j+=26)BAY(j,j+9,75,84,-78,78,51,56,60,2);
+        return;
+    }
+    BAY(-68,68,23,65,-76,73,89,95,101,lod);
+    if(st[0]==2){
+        BAY(-67,-22,65,90,-72,68,r,g,bl,lod);
+        BAY(22,67,65,90,-72,68,r,g,bl,lod);
+        BAY(-18,18,65,100,-58,55,187,192,193,lod);
+    }else if(st[0]){
+        BAY(-33,24,65,96,-74,70,r,g,bl,lod);
+        BAY(26,59,65,83,-59,64,185,190,193,lod);
+    }else{
+        BAY(-65,65,65,94,-52,14,r,g,bl,lod);
+        BAY(-59,61,65,80,19,56,168,178,185,lod);
+    }
+    if(lod<2){
+        BAY(-94,94,23,73,78,97,85,93,97,0);
+        BAY(-94,94,73,81,80,93,186,193,202,2);
+        BAY(71,96,23,72,-81,-12,48,51,58,0);
+        BAY(74,91,72,79,-74,-57,231,60,24,2);
+        BAY(-96,-72,23,64,-64,29,152,162,157,0);
+        BAY(-92,-77,64,71,-50,-29,222,166,42,2);
+        for(int j=0;j<st[1];j++){
+            int t=-60+(120*j)/st[1];
+            if(!st[0]){BAY(t,t+7,94,98,-43,7,226,221,209,2);}
+            else if(st[0]==1){BAY(-29,20,96,100,t,t+8,224,225,225,2);}
+            else {BAY(-62,-27,90,95,t,t+8,200,202,207,2);BAY(27,62,90,95,t,t+8,200,202,207,2);}
         }
     }
+#undef BAY
 }
 static void drawCarInterior(const Car *c,const CarDef *d,int (*P)[NRING][2][3],int C,int S,int f100,int lod)
 {

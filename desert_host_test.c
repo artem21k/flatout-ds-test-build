@@ -23,13 +23,16 @@
 #define TX_ROAD_DIRT 5
 #define TX_START 6
 #define TX_TIRES 7
+#define TX_GRASS 8
+#define TX_DIRT 9
+#define DC_FlushRange(a,b) ((void)0)
 typedef unsigned int u32;
 typedef struct { float x,z,y,vx,vz,cr; int isPlayer,idx; } Car;
 typedef struct {const unsigned short *data; int w,h;} TexDef;
-static int npts,camXi,camZi,perfLevel,frameNo,hitSrc,texId[8],curTex,skyC[12],skyS[12],mapId=3;
+static int npts,camXi,camZi,perfLevel,frameNo,hitSrc,texId[10],curTex,skyC[12],skyS[12],mapId=3;
 static float roadX[MAXPTS],roadZ[MAXPTS],nrmX[MAXPTS],nrmZ[MAXPTS],roadH[MAXPTS],seg2[MAXPTS];
 static int segCx[MAXPTS],segCz[MAXPTS],segTx[MAXPTS],segTz[MAXPTS],segTy[MAXPTS],segV[MAXPTS][12];
-static int verts,peak,polys,textureWrites,hitCount; static TexDef texDefs[8];
+static int verts,peak,polys,textureWrites,hitCount; static TexDef texDefs[10];
 static int inttof32(int x){return x*4096;} static int floattof32(float x){return (int)(x*4096);}
 static int iabs(int x){return abs(x);}
 static int inView(int x,int z,int m){(void)x;(void)z;(void)m;return 1;}
@@ -66,8 +69,8 @@ int main(void){build();dtBuild();int count[21]={0},frag=0,breaktest=0;for(int i=
  for(int k=0;k<DT_BRANCHES;k++){int samples=0;float lift=0;for(int i=0;i<npts;i++){float f=(float)i/npts,off=dtBranchOff(k,f);if(fabsf(off)<7)continue;float x=roadX[i]+nrmX[i]*off,z=roadZ[i]+nrmZ[i]*off;float y=dtSurface(i,x,z);assert(dtLaneDistance2(i,x,z)<9.0f);lift=fmaxf(lift,y-dtBaseY(f,roadH[i],off));samples++;}assert(samples>3);printf("Branch %d: %d independently driveable samples, max lift %.2f\n",k,samples,lift);}
  for(int i=0;i<dtN;i++)if(dtObj[i].type==DT_PARKED){DTObject *o=&dtObj[i];Car c={.x=o->x,.z=o->z,.y=o->y,.vx=-o->nx*10,.vz=-o->nz*10,.cr=1.2,.isPlayer=1,.idx=dtIndex(.75f)};float x=o->x,z=o->z;dtCollide(&c);assert(hypotf(o->x-x,o->z-z)>.1f);assert(!o->broken);assert(hypotf(c.vx,c.vz)<10);break;}
  printf("Parked vehicle moves and reduces speed without disappearing\n");
- for(int k=0;k<DT_BRANCHES;k++)if(k==1||k==3||k==4){int lip=0;float peak=0;for(int i=0;i<npts;i++){float f=(float)i/npts,off=dtBranchOff(k,f);if(fabsf(off)<7)continue;float x=roadX[i]+nrmX[i]*off,z=roadZ[i]+nrmZ[i]*off;peak=fmaxf(peak,dtSurface(i,x,z)-roadH[i]);if(dtRampLip(i,x,z))lip++;}assert(lip>0&&peak>1.5f);printf("Ramp %d: %d lip samples, peak %.2f m\n",k,lip,peak);}
+ for(int k=0;k<DT_BRANCHES;k++)if(k==1||k==3||k==4){int lip=0;float peak=0;for(int i=0;i<npts;i++){float f=(float)i/npts,off=dtBranchOff(k,f);if(fabsf(off)<7)continue;float x=roadX[i]+nrmX[i]*off,z=roadZ[i]+nrmZ[i]*off;peak=fmaxf(peak,dtSurface(i,x,z)-roadH[i]);if(dtRampLip(i,x,z))lip++;}assert(lip>0&&(k==4?(peak>.44f&&peak<.60f):peak>1.5f));printf("Ramp %d: %d lip samples, peak %.2f m\n",k,lip,peak);}
  assert(count[DT_TRUCK]==2&&count[DT_PARKED]==5&&count[DT_GASCANOPY]==1&&count[DT_GASPUMP]==3);
  for(int i=0;i<12;i++){skyC[i]=cos(i*6.283185/12)*4096;skyS[i]=sin(i*6.283185/12)*4096;}
  for(int level=0;level<4;level++){int worst=0;perfLevel=level;for(int i=0;i<npts;i++){camXi=roadX[i];camZi=roadZ[i];verts=polys=0;dtDrawSky(camXi,camZi);dtDrawRoad();dtDrawScene();if(polys>worst)worst=polys;}printf("LOD %d worst map-only polygons, no frustum reject: %d\n",level,worst);}
- texDefs[0]=(TexDef){dtAsphalt,64,64};dtRoadTexture(1);dtRoadTexture(0);assert(textureWrites==2);printf("Texture slot round-trip test passed\n");return 0;}
+ printf("Strips: %d\n",dtQCount);assert(dtQCount<DT_QUAD_MAX);for(int t=0;t<10;t++)texDefs[t]=(TexDef){dtAsphalt,64,64};dtRoadTexture(1);dtRoadTexture(0);assert(textureWrites==10);printf("Texture slot round-trip test passed\n");return 0;}

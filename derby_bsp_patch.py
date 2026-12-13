@@ -23,7 +23,8 @@ def apply_derby_bsp(m):
     once('static const char *mapName[6] = {','''/* V22_DERBY_BSP */
 #define DA_BSP_ENABLED 1
 #define DA_IS_MAP(m) ((m)>=0 && ((m)<2 || ((m)>=6 && (m)<10)))
-#define DA_MAP_ID(s) ((s)<2?(s):(s)+4)
+#define DA_MENU_SLOT(s) ((s)<2?(s):((s)==2?5:(s)-1))
+#define DA_MAP_ID(s) ((s)<2?(s):DA_MENU_SLOT(s)+4)
 static const char *mapName[10] = {''')
     once('"FOREST", "DESERT TOWN", "HARVEST", "WATER CANAL 1"','"FOREST", "DESERT TOWN", "HARVEST", "WATER CANAL 1", "DERBY BOWL 1", "DERBY BOWL 2", "DERBY BOWL 3", "SKYSCRAPER"')
     for name,extra in [('themeGround','TX_ROAD_DIRT,TX_DIRT,TX_DIRT,TX_GRASS'),('themeSky','TX_SKY_DESERT,TX_SKY_FOREST,TX_SKY_FOREST,TX_SKY_FOREST'),('themeTint','{255,255,255},{255,255,255},{255,255,255},{255,255,255}')]:
@@ -81,7 +82,7 @@ static void wcBuild(void);''')
     hrect(176,5,74,14,C15(110,40,24));hframe(176,5,74,14,COL_EDGE);htextS(181,8,"Y SET",COL_WHITE,1);
     for(i=0;i<2;i++){
         int slot=base+i,x=i?142:6,sel=slot==mapSel;
-        hrect(x,29,108,68,sel?COL_YEL:COL_EDGE);hCarPic(x+2,31,104,64,daCovers[slot],sel?0:3);
+        hrect(x,29,108,68,sel?COL_YEL:COL_EDGE);hCarPic(x+2,31,104,64,daCovers[DA_MENU_SLOT(slot)],sel?0:3);
         htextC(x+54,99,mapName[DA_MAP_ID(slot)],sel?COL_YEL:COL_CREAM,1);
     }
     htextS(8,114,gsMode?"MODE: DERBY":"MODE: WRECKING",COL_CREAM,1);

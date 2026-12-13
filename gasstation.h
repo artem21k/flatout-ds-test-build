@@ -89,9 +89,12 @@ static void gsBreak(GSProp *p,float vx,float vz){
     if(p->kind==GS_PUMP)gsBurst(p->x,p->z,p->baseY+1.2f);
     if(p->kind==GS_POST&&p->group>0&&p->group<=GS_ROOFS){
         GSRoof *r=&gsRoofs[p->group-1];int i;
-        if(!r->down){r->down=1;if(r->red)gsBurst(r->x,r->z,gsBaseY(r->x,r->z)+2.8f);
-            for(i=0;i<gsN;i++)if(gsProps[i].kind==GS_POST&&gsProps[i].group==p->group){gsProps[i].broken=1;gsProps[i].vx=vx*.12f;gsProps[i].vz=vz*.12f;}
+        if(r->down)return;
+        for(i=0;i<gsN;i++){
+            const GSProp *q=gsProps+i;
+            if(q->kind==GS_POST&&q->group==p->group&&!q->broken)return;
         }
+        r->down=1;
     }
 }
 static void gsCollideOne(Car *c,GSProp *p){
@@ -121,7 +124,7 @@ static void gsCollide(Car *c){
 }
 static void gsUpdate(void){
     int i;for(i=0;i<gsN;i++)if(gsProps[i].broken){GSProp *p=&gsProps[i];if(fabsf(p->vx)+fabsf(p->vz)<.015f){p->vx=p->vz=0;continue;}p->dx=clampf(p->dx+p->vx*DT,-4,4);p->dz=clampf(p->dz+p->vz*DT,-4,4);p->vx*=0.88f;p->vz*=0.88f;}
-    for(i=0;i<GS_ROOFS;i++)if(gsRoofs[i].down)gsRoofs[i].fall=clampf(gsRoofs[i].fall+DT*1.7f,0,1);
+    for(i=0;i<GS_ROOFS;i++)if(gsRoofs[i].down)gsRoofs[i].fall=clampf(gsRoofs[i].fall+DT*1.12f,0,1);
     for(i=0;i<GS_FX;i++)if(gsFx[i].tick>0)gsFx[i].tick--;
 }
 /* Drawing section is included separately, after the engine's box renderer. */

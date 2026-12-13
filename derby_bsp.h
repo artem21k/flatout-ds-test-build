@@ -37,10 +37,17 @@ static void daGridInit(void){
     for(i=0;i<=DA_GRID;i++){daGX[i]=-da->hx+2*da->hx*i/DA_GRID;daGZ[i]=-da->hz+2*da->hz*i/DA_GRID;}
     for(i=0;i<DA_GRID;i++){daIX[i]=1.0f/(daGX[i+1]-daGX[i]);daIZ[i]=1.0f/(daGZ[i+1]-daGZ[i]);}
 }
+/* H=5*(.4u^2+.6u^3), zero grade where concrete meets dirt.
+   Sampling the smooth surface avoids impulses at sector boundaries. */
+static float daGradeY(float r){
+    float u=clampf((r-49)*.0625f,0,1);
+    return u*u*(2+3*u);
+}
 static float daHeight(float x,float z){
     int i,j,k;float u,v,h0,h1,h2,h3;
     if(!da||daFlat)return 0;
     x*=8.0f;z*=8.0f;
+    if(daRound()&&x*x+z*z>392*392)return daGradeY(sqrtf(x*x+z*z)*.125f);
     i=(int)clampf((x+da->hx)*daSX,0,DA_GRID-1);j=(int)clampf((z+da->hz)*daSZ,0,DA_GRID-1);
     if(i>0&&x<daGX[i])--i;else if(i<DA_GRID-1&&x>daGX[i+1])++i;
     if(j>0&&z<daGZ[j])--j;else if(j<DA_GRID-1&&z>daGZ[j+1])++j;
@@ -81,7 +88,7 @@ static void daBoundary(Car *c){
     if(!da||!c->alive)return;
     float x=daHalfX()-c->cr,z=daHalfZ()-c->cr;
     if(daRound()){
-        float d2=c->x*c->x+c->z*c->z;if(d2>x*x){float d=sqrtf(d2),nx=c->x/d,nz=c->z/d;c->x=nx*x;c->z=nz*x;daWallHit(c,-nx,-nz);}
+        float rr=c->x*c->x+c->z*c->z;if(rr>x*x){float r=sqrtf(rr),nx=c->x/r,nz=c->z/r;c->x*=x/r;c->z*=x/r;daWallHit(c,-nx,-nz);}
     }else{
         if(c->x>x){c->x=x;daWallHit(c,-1,0);}else if(c->x< -x){c->x=-x;daWallHit(c,1,0);}
         if(c->z>z){c->z=z;daWallHit(c,0,-1);}else if(c->z< -z){c->z=-z;daWallHit(c,0,1);}

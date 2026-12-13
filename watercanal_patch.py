@@ -109,4 +109,18 @@ static void v10HudTrack(void){''')
                 c->z+=c->vz*DT;
             }else driveCar(c,thr,str,nit,hb,drvRoad);
             wcLongTick=0;''')
+    once('static void wcDrawScene(void);','static void wcDrawScene(void);\nstatic float wcContact(int,float,float,float);')
+    once('float gy=terrH(i,c->x,c->z), vyG', 'float gy=mapId==WC_MAP?wcContact(i,c->x,c->z,c->y):terrH(i,c->x,c->z), vyG')
+    once('        shake*=0.9f;', '        if(mapId==WC_MAP && !fpEff)wcCamera(p,&ex,&ey,&ez,&ly);\n        shake*=0.9f;')
+    once('        wcAttitude(i,c->x,c->z,c->sn,c->cs,&pitchG,&rollG);', """
+        if(c->x<-88 && c->x>-177 && c->z<-190 && c->z>-211){
+            /* Never infer a slope across a vertical roof edge. */
+            pitchG=rollG=0;
+        }else if((c->x>182 && c->z>-9) || (c->x<-119 && c->z>31) ||
+           (c->x>-27 && c->x<14 && c->z>27 && c->z<33) ||
+           (c->x<-69 && c->x>-176 && c->z<-191 && c->z>-207)){
+            float sx=c->sn,sz=-c->cs;
+            pitchG=clampf((wcContact(i,c->x+sx,c->z+sz,gy)-wcContact(i,c->x-sx,c->z-sz,gy))*.5f,-.43f,.43f);
+            rollG=clampf((wcContact(i,c->x-sz,c->z+sx,gy)-wcContact(i,c->x+sz,c->z-sx,gy))*.5f,-.35f,.35f);
+        }else wcAttitude(i,c->x,c->z,c->sn,c->cs,&pitchG,&rollG);""")
     return m
